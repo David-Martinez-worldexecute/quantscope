@@ -527,6 +527,71 @@ paired log-likelihood readout that resolved the granularity question at 600 ques
 second is the next step.
 
 
+## The same ablation, one ruler later, answers the question
+
+The section above ended with a failure: restoring a projection class to float32 could not be
+shown to help, four of seven classes even scored lower, and the spread across classes was
+smaller than the noise. What changed here is only the ruler.
+
+**Readout**: hits -> the log-probability the model assigns to the correct option.
+**Design**: two independent rates -> a paired difference computed *within each question*.
+**Unit**: questions recovered -> nats of correct-option likelihood recovered.
+
+Questions, layers and group size are identical: 1337, 18, group 64.
+
+The all-quantised condition loses **12.78 nats** of correct-option likelihood against float32
+(-4.4459 -> -17.2252).
+
+| class restored | delta loglik | SE | z | share of the 12.78-nat gap |
+| --- | --- | --- | --- | --- |
+| **down_proj** | **+6.7777** | 0.0687 | **+98.69** | **53.0%** |
+| v_proj | +1.2089 | 0.0685 | +17.66 | 9.5% |
+| o_proj | +1.0549 | 0.0609 | +17.33 | 8.2% |
+| gate_proj | +0.9416 | 0.0632 | +14.91 | 7.4% |
+| q_proj | +0.0299 | 0.0516 | +0.58 | 0.2% |
+| k_proj | +0.0249 | 0.0715 | +0.35 | 0.2% |
+| up_proj | -0.0509 | 0.0642 | -0.79 | -0.4% |
+
+Four classes separate from zero with |z| between 14.9 and 98.7; three sit below |z| = 0.8.
+**There is no grey zone** — the smallest significant z is nineteen times the largest
+non-significant one. This is not a ranking picked out of noise; it is two separated groups.
+
+### One class carries more than half
+
+Restoring `down_proj` alone recovers 6.78 of the 12.78 nats — **53% of the entire cost**.
+The other six sum to about 3.2 nats (25%), leaving roughly a fifth that no single class
+accounts for.
+
+That fits the architecture: `down_proj` is the MLP output projection, mapping the 1536-wide
+intermediate back to the 896-wide hidden state, so its error is written straight into the
+residual stream for every token and every hidden dimension. It is the most exposed matrix in
+the block.
+
+### The two rulers disagree in sign, not just in precision
+
+| class | accuracy reading | paired likelihood reading |
+| --- | --- | --- |
+| down_proj | +4 questions | **+6.78 nats (z = 98.7)** |
+| v_proj | **-15 questions** | **+1.21 nats (z = 17.7)** |
+| k_proj | -10 questions | +0.02 nats (z = 0.35) |
+
+`v_proj` looked like it made the model *worse* when restored. Under the paired likelihood it
+is the second largest contributor. The same weights, the same questions, opposite readings.
+
+### What this settles and what it does not
+
+Settled: `down_proj` dominates, four classes contribute measurably, three contribute nothing
+detectable, and accuracy could not see any of it at this sample size.
+
+Not settled: where the remaining ~21% of the loss lives. Restoring classes one at a time is a
+marginal measurement, not a partition, so an interaction between classes would look exactly
+like this. Testing that needs combination runs rather than single-class runs.
+
+Two independent runs produced every number above to four decimal places, and the bundle
+stores all 1337 x 9 per-question values so each delta and standard error can be recomputed
+from the file.
+
+
 ## Evidence
 
 The run's own files are not redistributed in this repository, but their digests are recorded in the bundle, and `python -m quantscope.cli reproduce` recomputes the published numbers from the per-question outcomes stored next to them:

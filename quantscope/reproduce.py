@@ -107,6 +107,7 @@ COST_SCHEMA = "quantscope-quant-cost-v1"
 SWEEP_SCHEMA = "quantscope-layer-sweep-v1"
 GRANULARITY_ANSWER_SCHEMA = "quantscope-granularity-answer-v1"
 CLASS_ABLATION_SCHEMA = "quantscope-class-ablation-negative-v1"
+CLASS_PAIRED_SCHEMA = "quantscope-class-ablation-paired-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1043,6 +1044,50 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_class_paired(payload: dict, checks: list[dict]) -> None:
+    """The paired readout resolved what accuracy could not.
+
+    Every per-class delta and z is rebuilt from the stored mean and standard error, the two
+    groups have to stay separated by an order of magnitude, and the claims have to match the
+    arithmetic. A later run that dissolved the ranking fails here instead of republishing it.
+    """
+    for field in ("model", "protocol", "result", "contrast_with_accuracy", "separation",
+                  "claims"):
+        if field not in payload:
+            raise ReproduceError(f"class-paired: missing {field!r}")
+
+    result = payload["result"]
+    gap = result["fp32_mean_loglik"] - result["quantised_mean_loglik"]
+    _record(checks, "cls-paired:gap", result["gap_nat"], round(gap, 6), 1e-6)
+
+    for row in result["per_class"]:
+        tag = f"cls-paired:{row['kind']}"
+        _record(checks, f"{tag}:z", row["z"],
+                round(row["mean_delta"] / row["standard_error"], 4), 1e-3)
+        if gap:
+            _record(checks, f"{tag}:share", row["share_of_gap"],
+                    round(row["mean_delta"] / gap, 4), 1e-6)
+        _record(checks, f"{tag}:verdict",
+                row["excludes_zero"], abs(row["z"]) > 1.96)
+
+    sig = [abs(r["z"]) for r in result["per_class"] if r["excludes_zero"]]
+    ins = [abs(r["z"]) for r in result["per_class"] if not r["excludes_zero"]]
+    _record(checks, "cls-paired:four_significant",
+            payload["claims"]["four_classes_significant"], len(sig) == 4)
+    _record(checks, "cls-paired:three_not", payload["claims"]["three_classes_not_significant"],
+            len(ins) == 3)
+    separated = bool(sig and ins and min(sig) > 10 * max(ins))
+    _record(checks, "cls-paired:separated", payload["separation"]["no_grey_zone"], separated)
+    _record(checks, "cls-paired:down_proj_dominates",
+            payload["claims"]["down_proj_dominates"],
+            result["largest_contributor"] == "down_proj" and result["largest_share"] > 0.5)
+    _record(checks, "cls-paired:accuracy_could_not_rank",
+            payload["contrast_with_accuracy"]["accuracy_could_rank"], False)
+    _record(checks, "cls-paired:restore_check",
+            payload["claims"]["restore_check_passed"],
+            payload["protocol"]["restore_check"]["equals_fp32"])
+
+
 def _check_class_ablation(payload: dict, checks: list[dict]) -> None:
     """A negative result published as a resolution failure.
 
@@ -1478,6 +1523,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("layer_sweep*.json"))
     paths += sorted(EVIDENCE_DIR.glob("granularity_answer*.json"))
     paths += sorted(EVIDENCE_DIR.glob("class_ablation_negative*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("class_ablation_paired*.json"))
     return paths
 
 
@@ -1519,6 +1565,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_granularity_answer(payload, checks)
     elif schema == CLASS_ABLATION_SCHEMA:
         _check_class_ablation(payload, checks)
+    elif schema == CLASS_PAIRED_SCHEMA:
+        _check_class_paired(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:

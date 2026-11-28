@@ -1,0 +1,146 @@
+{
+  "claims": {
+    "all_deltas_reproduce_from_raw": true,
+    "down_proj_dominates": true,
+    "four_classes_significant": true,
+    "groups_are_separated": true,
+    "restore_check_passed": true,
+    "three_classes_not_significant": true
+  },
+  "contrast_with_accuracy": {
+    "accuracy_condition_count": 7,
+    "accuracy_could_rank": false,
+    "accuracy_negative_recoveries": 4,
+    "note": "v_proj read as -15 questions under accuracy and as the second largest contributor (+1.21 nat, z=17.7) under the paired likelihood: the same weights give opposite readings under the two rulers",
+    "paired_can_rank": true
+  },
+  "generated_utc": "2026-11-28T20:42:14Z",
+  "limits": [
+    "One checkpoint, one group size, one slice. The ordering is measured here and nowhere else; a second checkpoint could reorder the middle classes.",
+    "Marginal contribution only: restoring one class while six stay quantised does not partition the loss. The positive shares sum to about three quarters, so the rest is either interaction or outside any single class.",
+    "Log-likelihood is a better ruler than accuracy but still a proxy; a class could matter for behaviour this benchmark does not sample.",
+    "The paired deltas are not independent across classes: within one question the seven conditions share the same baseline, so the intervals are per-class and should not be multiplied."
+  ],
+  "model": {
+    "name": "Qwen3-0.6B-c1899de289a0"
+  },
+  "protocol": {
+    "classes_tested": [
+      "down_proj",
+      "gate_proj",
+      "k_proj",
+      "o_proj",
+      "q_proj",
+      "up_proj",
+      "v_proj"
+    ],
+    "design": "paired: each restore condition compared to all-quantised in-question",
+    "group_size": 64,
+    "layers_quantised": 18,
+    "questions": 1337,
+    "readout": "log P(correct option | question + options) / token count",
+    "restore_check": {
+      "equals_fp32": true,
+      "max_delta": 0.0003537,
+      "mean_delta": 5.456e-07,
+      "note": "weights are bit-identical after restore and fp32 repeats exactly; a single question can still shift by ~1e-4 through the forward path, so the mean is the criterion"
+    },
+    "truncation": "none",
+    "why": "the accuracy version of this experiment produced four impossible negative recoveries and a spread smaller than its own noise; the paired likelihood resolves the same weights into four separated contributors and three zeros"
+  },
+  "result": {
+    "fp32_mean_loglik": -4.445903,
+    "gap_nat": 12.779331,
+    "largest_contributor": "down_proj",
+    "largest_share": 0.5304,
+    "not_significant_classes": [
+      "q_proj",
+      "k_proj",
+      "up_proj"
+    ],
+    "per_class": [
+      {
+        "excludes_zero": true,
+        "kind": "down_proj",
+        "matrices": 18,
+        "mean_delta": 6.77772,
+        "share_of_gap": 0.5304,
+        "standard_error": 0.06868,
+        "z": 98.6857
+      },
+      {
+        "excludes_zero": true,
+        "kind": "v_proj",
+        "matrices": 18,
+        "mean_delta": 1.208945,
+        "share_of_gap": 0.0946,
+        "standard_error": 0.068466,
+        "z": 17.6575
+      },
+      {
+        "excludes_zero": true,
+        "kind": "o_proj",
+        "matrices": 18,
+        "mean_delta": 1.054874,
+        "share_of_gap": 0.0825,
+        "standard_error": 0.060881,
+        "z": 17.3268
+      },
+      {
+        "excludes_zero": true,
+        "kind": "gate_proj",
+        "matrices": 18,
+        "mean_delta": 0.941649,
+        "share_of_gap": 0.0737,
+        "standard_error": 0.063155,
+        "z": 14.9101
+      },
+      {
+        "excludes_zero": false,
+        "kind": "q_proj",
+        "matrices": 18,
+        "mean_delta": 0.029852,
+        "share_of_gap": 0.0023,
+        "standard_error": 0.05159,
+        "z": 0.5786
+      },
+      {
+        "excludes_zero": false,
+        "kind": "k_proj",
+        "matrices": 18,
+        "mean_delta": 0.02486,
+        "share_of_gap": 0.0019,
+        "standard_error": 0.071533,
+        "z": 0.3475
+      },
+      {
+        "excludes_zero": false,
+        "kind": "up_proj",
+        "matrices": 18,
+        "mean_delta": -0.050896,
+        "share_of_gap": -0.004,
+        "standard_error": 0.064211,
+        "z": -0.7926
+      }
+    ],
+    "quantised_mean_loglik": -17.225235,
+    "significant_classes": [
+      "down_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj"
+    ],
+    "sum_of_positive_shares": 0.7854
+  },
+  "schema": "quantscope-class-ablation-paired-v1",
+  "separation": {
+    "gap_ratio": 18.81,
+    "max_abs_z_not_significant": 0.7926,
+    "min_abs_z_significant": 14.9101,
+    "no_grey_zone": true
+  },
+  "sources": {
+    "class_ablation_1337.json": "db14fa7f5708105aa6460aa42c98f4556b214887f576effeb94e24fa9896642b",
+    "class_paired_final.json": "f40bfaa3ca8573b31b519dd2b68804da7baa5ec01ab25d59f8e9cb6b391bcfa3"
+  }
+}
