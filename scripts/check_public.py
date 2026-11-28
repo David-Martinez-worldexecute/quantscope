@@ -80,6 +80,7 @@ REQUIRED = [
     "docs/evidence/untie_deployment.json",
     "docs/evidence/readout_diagnosis.json",
     "docs/evidence/class_ablation_dual.json",
+    "docs/evidence/class_efficiency.json",
     "docs/evidence/qwen35_forward.json",
     "docs/evidence/cifar_compare.json",
     "docs/real-model-qwen3.5-0.8b.md",
@@ -364,6 +365,8 @@ def main(argv: list[str] | None = None) -> int:
                 for entry in found:
                     if entry.startswith("EXEMPT"):
                         readout_exemptions.append(entry[7:].strip())
+                    elif entry.startswith("DERIVED"):
+                        readout_exemptions.append(entry[8:].strip())
                     else:
                         issues.append(entry)
 

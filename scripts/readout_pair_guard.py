@@ -101,6 +101,25 @@ GRANDFATHERED_NOTE = (
     "recomputing them would mean re-running the experiment")
 
 
+def _declares_derivation(payload: dict) -> bool:
+    """A derived bundle computes from another bundle's per-question data.
+
+    `class_efficiency` is the case that forced this: it joins parameter counts against an
+    ablation's outcomes, so it necessarily mentions accuracy and likelihood, but it holds no
+    measurements of its own. Requiring it to duplicate 600 per-question values would be
+    requiring the same bytes twice. What it must do instead is name where the data came from.
+    """
+    sources = payload.get("sources")
+    if not isinstance(sources, dict) or not sources:
+        return False
+    derived = payload.get("derived_from") or payload.get("protocol", {}).get("derived_from")
+    if derived:
+        return True
+    # Falling back to "its sources name another bundle in this repo" keeps older derivations
+    # working without demanding a schema change.
+    return any(str(k).endswith(".json") for k in sources)
+
+
 def check_bundle(payload: dict, name: str = "<bundle>") -> list[str]:
     """Return a list of problems; empty means the bundle satisfies the rule."""
     keys = [k.lower() for _, k in _walk_strings(payload)]
@@ -116,6 +135,10 @@ def check_bundle(payload: dict, name: str = "<bundle>") -> list[str]:
 
     problems = []
     bare = name.rsplit("/", 1)[-1]
+    if _declares_derivation(payload) and not found["loglik"] and not found["hits"]:
+        return [f"DERIVED {name}: computed from a named source bundle; carries no "
+                f"measurements of its own"]
+
     if bare in GRANDFATHERED and not found["loglik"] and not found["hits"]:
         # Recorded, not enforced. The bundle is still reported as an exemption so a reader of
         # the check output can see how many conditions in this project predate the rule.

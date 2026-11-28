@@ -1,0 +1,178 @@
+{
+  "architecture": {
+    "head_dim": 64,
+    "hidden_size": 1024,
+    "intermediate_size": 3072,
+    "layers_quantised": 28,
+    "num_attention_heads": 16,
+    "num_key_value_heads": 8
+  },
+  "claims": {
+    "classes_differ_in_size": true,
+    "q_and_o_matched": true,
+    "q_o_efficiency_ratio_exceeds_3x": true,
+    "size_does_not_explain_ordering": true
+  },
+  "correlations": {
+    "reading": "if hits-per-nat fell with parameter count, the naive reading would be that smaller matrices buy questions more cheaply; the sign of this correlation is what decides whether the 9x spread is an efficiency difference or a size difference",
+    "spearman_log_params_vs_log_hits_per_nat": -0.5103,
+    "spearman_log_params_vs_nat_per_mparam": -0.1512
+  },
+  "derived_from": "class_ablation_dual.json",
+  "generated_utc": "2026-11-28T23:13:57Z",
+  "limits": [
+    "Seven points. The q/o pair is a single controlled comparison, which is why it carries the argument; the rank correlations alone would not.",
+    "Parameter count ignores how far a matrix's error reaches the residual stream, so a mechanism based on placement rather than size is entirely compatible with this result and is not tested here.",
+    "hits_per_nat is a ratio of two noisy quantities; both come from the same run so their errors are correlated, which makes the point estimates more stable than a naive error propagation would suggest but does not make them exact."
+  ],
+  "model": {
+    "name": "Qwen3-0.6B-c1899de289a0"
+  },
+  "natural_experiment": {
+    "o_delta_hits": 4,
+    "o_hits_per_nat": 45.0623,
+    "pair": [
+      "q_proj",
+      "o_proj"
+    ],
+    "params_total": 29360128,
+    "q_delta_hits": 7,
+    "q_hits_per_nat": 4.9852,
+    "ratio": 9.039,
+    "reading": "two matrices of identical shape, size and count differ 9x in questions bought per nat; whatever produces the efficiency spread, it is not how much weight was quantised",
+    "same_params": true,
+    "same_shape": true,
+    "share_of_block": 0.0833
+  },
+  "next": "test placement rather than size: restore classes in a way that holds parameter count fixed while changing where the restored matrix writes",
+  "per_class": [
+    {
+      "delta_hits": 4,
+      "delta_loglik": 0.088766,
+      "hits_per_nat": 45.0623,
+      "hits_per_nat_per_mparam": 1.534813,
+      "kind": "o_proj",
+      "nat_per_mparam": 0.003023,
+      "params_per_layer": 1048576,
+      "params_total": 29360128,
+      "shape": [
+        1024,
+        1024
+      ],
+      "share_of_block_params": 0.0833
+    },
+    {
+      "delta_hits": 27,
+      "delta_loglik": 0.66769,
+      "hits_per_nat": 40.4379,
+      "hits_per_nat_per_mparam": 2.754613,
+      "kind": "v_proj",
+      "nat_per_mparam": 0.045483,
+      "params_per_layer": 524288,
+      "params_total": 14680064,
+      "shape": [
+        512,
+        1024
+      ],
+      "share_of_block_params": 0.0417
+    },
+    {
+      "delta_hits": 18,
+      "delta_loglik": 1.518398,
+      "hits_per_nat": 11.8546,
+      "hits_per_nat_per_mparam": 0.807531,
+      "kind": "k_proj",
+      "nat_per_mparam": 0.103433,
+      "params_per_layer": 524288,
+      "params_total": 14680064,
+      "shape": [
+        512,
+        1024
+      ],
+      "share_of_block_params": 0.0417
+    },
+    {
+      "delta_hits": 10,
+      "delta_loglik": 1.031972,
+      "hits_per_nat": 9.6902,
+      "hits_per_nat_per_mparam": 0.110015,
+      "kind": "gate_proj",
+      "nat_per_mparam": 0.011716,
+      "params_per_layer": 3145728,
+      "params_total": 88080384,
+      "shape": [
+        3072,
+        1024
+      ],
+      "share_of_block_params": 0.25
+    },
+    {
+      "delta_hits": 19,
+      "delta_loglik": 2.753706,
+      "hits_per_nat": 6.8998,
+      "hits_per_nat_per_mparam": 0.078335,
+      "kind": "up_proj",
+      "nat_per_mparam": 0.031264,
+      "params_per_layer": 3145728,
+      "params_total": 88080384,
+      "shape": [
+        3072,
+        1024
+      ],
+      "share_of_block_params": 0.25
+    },
+    {
+      "delta_hits": 83,
+      "delta_loglik": 12.227375,
+      "hits_per_nat": 6.788,
+      "hits_per_nat_per_mparam": 0.077066,
+      "kind": "down_proj",
+      "nat_per_mparam": 0.138821,
+      "params_per_layer": 3145728,
+      "params_total": 88080384,
+      "shape": [
+        1024,
+        3072
+      ],
+      "share_of_block_params": 0.25
+    },
+    {
+      "delta_hits": 7,
+      "delta_loglik": 1.404144,
+      "hits_per_nat": 4.9852,
+      "hits_per_nat_per_mparam": 0.169795,
+      "kind": "q_proj",
+      "nat_per_mparam": 0.047825,
+      "params_per_layer": 1048576,
+      "params_total": 29360128,
+      "shape": [
+        1024,
+        1024
+      ],
+      "share_of_block_params": 0.0833
+    }
+  ],
+  "question": "seven classes have near-identical differentials but a 9x spread in questions per nat; does parameter count account for the spread",
+  "schema": "quantscope-class-efficiency-v1",
+  "sources": {
+    "class_ablation_dual.json": "per-class outcomes and per-question arrays",
+    "efficiency_600.json": "54fcbbfe1a378c0d871bc57ad40e484cce9c073eee67d93add5998fb9dd9aae8"
+  },
+  "totals": {
+    "block_params": 352321536,
+    "per_class_share": {
+      "down_proj": 0.25,
+      "gate_proj": 0.25,
+      "k_proj": 0.0417,
+      "o_proj": 0.0833,
+      "q_proj": 0.0833,
+      "up_proj": 0.25,
+      "v_proj": 0.0417
+    }
+  },
+  "verdict": {
+    "size_explains_the_spread": false,
+    "still_unexplained": "what does make one projection class buy questions cheaply and another not; parameter count, differential and nat all fail to account for it",
+    "why": "the rank correlation of -0.510 is consistent with a size story until the matched pair is examined: at identical size the two matrices sit at opposite ends of the efficiency ranking"
+  }
+}
