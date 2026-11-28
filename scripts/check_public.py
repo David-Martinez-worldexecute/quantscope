@@ -79,7 +79,7 @@ REQUIRED = [
     "docs/evidence/quant_ladder.json",
     "docs/evidence/untie_deployment.json",
     "docs/evidence/readout_diagnosis.json",
-    "docs/evidence/class_ablation_dual.json",
+    "docs/evidence/class_ablation_dual_v2.json",
     "docs/evidence/class_efficiency.json",
     "docs/evidence/qwen35_forward.json",
     "docs/evidence/cifar_compare.json",

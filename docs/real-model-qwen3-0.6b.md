@@ -929,6 +929,126 @@ grandfathered name without data is reported as an exemption rather than a failur
 This bundle is the first to satisfy it: 600 questions × 3 arrays × 8 conditions.
 
 
+## Ruling out the obvious explanation for the efficiency spread
+
+The previous section left one number unexplained: seven classes with near-identical
+differentials (−1.89 to +0.07) but a **9× spread** in questions recovered per nat. A mechanism
+that varies by 2 while the outcome varies by 9 is not a mechanism.
+
+The obvious candidate was **size**. The projection types have different shapes in this
+checkpoint, so "one nat" is bought from very different amounts of quantised weight:
+
+| class | shape | parameters | share of block | hits per nat |
+| --- | --- | --- | --- | --- |
+| o_proj | 1024×1024 | 29,360,128 | 8.3% | **45.06** |
+| v_proj | 512×1024 | 14,680,064 | 4.2% | 40.44 |
+| k_proj | 512×1024 | 14,680,064 | 4.2% | 11.85 |
+| gate_proj | 3072×1024 | 88,080,384 | 25.0% | 9.69 |
+| up_proj | 3072×1024 | 88,080,384 | 25.0% | 6.90 |
+| down_proj | 1024×3072 | 88,080,384 | 25.0% | 6.79 |
+| q_proj | 1024×1024 | 29,360,128 | 8.3% | **4.99** |
+
+Rank correlation between log(parameters) and log(hits per nat) is **−0.510** — consistent with
+"smaller matrices are more efficient", which would close the question.
+
+### The architecture supplies a free control
+
+`q_proj` and `o_proj` are both **1024×1024, 29,360,128 parameters, 8.3% of the block, 28
+matrices**. Identical in every respect that size could act through.
+
+They recover **4.99 and 45.06 questions per nat** — a **9.04×** difference at identical size.
+
+So the efficiency spread is not a size effect. Whatever it is depends on something about
+*where a matrix sits and what it does*, not how much weight was quantised. That is consistent
+with the project's earlier layer finding (that depth placement dominates matrix count), and it
+is the direction the next experiment should take: hold parameter count fixed and vary
+placement.
+
+### What is still open
+
+Three candidate explanations have now been raised and each has been tested and failed:
+
+1. **structured vs uniform likelihood change** — correlations are indistinguishable (spread
+   0.063);
+2. **differential penalty on previously-correct questions** — sets the direction, misses the
+   magnitude by a factor of 9;
+3. **parameter count** — costs the same at q and o, which differ 9×.
+
+I am recording this as three failures rather than proposing a fourth guess. The `verdict`
+field of `class_efficiency.json` says "still_unexplained" in as many words.
+
+
+## A retracted result: the ablation was measuring cumulative restores
+
+The two sections above reported class results computed by a loop that restored one projection
+class and never re-quantised it before the next iteration. Condition *k* therefore measured
+**k classes restored**, not "this class restored".
+
+The output looked completely healthy — significant z values, a restore check that passed, a
+plausible ordering. The defect is visible only by putting the seven distances to fp32 side by
+side:
+
+| condition | distance to fp32 (broken run) |
+| --- | --- |
+| q_proj | 11.173 |
+| k_proj | 11.028 |
+| v_proj | 11.894 |
+| o_proj | 12.356 |
+| gate_proj | 11.567 |
+| up_proj | 9.759 |
+| **down_proj** | **0.000000** |
+
+The seventh lands exactly on fp32 because the first six were already back. A one-class-at-a-time
+ablation puts all seven in a narrow band.
+
+### The corrected numbers
+
+Every condition now starts from a fully quantised model:
+
+| class | Δ correct | Δ loglik | z | distance to fp32 |
+| --- | --- | --- | --- | --- |
+| **o_proj** | **+34** | +1.244 | +11.0 | 11.419 |
+| down_proj | **+27** | +0.983 | +7.0 | 11.613 |
+| v_proj | +14 | −0.951 | −7.5 | 13.444 |
+| gate_proj | +12 | −0.325 | −3.6 | 12.692 |
+| up_proj | +10 | +0.284 | +3.2 | 12.168 |
+| q_proj | +7 | +1.404 | +22.0 | 11.173 |
+| k_proj | −1 | +1.513 | +15.4 | 11.071 |
+
+Distances span 11.071–13.444, non-monotone, none near zero. Total deficit −83 questions.
+
+### What this retracts
+
+The claim that **`down_proj` alone recovers the whole accuracy deficit** is false. It recovers
+**27 of 83**. `o_proj` recovers more — **34** — and becomes the largest single contributor.
+
+That also dissolves the 9× efficiency spread reported in the previous section: `o_proj` and
+`q_proj` are the same size, and in the corrupted run `o_proj` appeared at the wrong point in
+the restore sequence. The efficiency comparison has to be recomputed from these numbers before
+any statement about it is made again.
+
+### What survives
+
+The fp32 reference and the all-quantised baseline are unaffected — every condition was compared
+against the same baseline measured before the loop. Only the per-class restorations were
+corrupted.
+
+Two of the three class-ablation scripts in this repository already had the reset
+(`class_ablation.py` and `class_ablation_paired.py` re-quantise after each measurement), which
+is why the round-4 53% figure is not implicated. Only `class_ablation_dual.py` lacked it.
+
+### The guard that would have caught it
+
+Distance to the reference has to fall in a band, not a slope:
+
+- non-monotone,
+- span wider than a nat,
+- minimum well away from zero.
+
+All three now run inside `reproduce`, and the bundle refuses to be written if any of them
+fails. The retired bundle is kept under `docs/evidence/retracted/` with its numbers intact.
+
+
 ## Evidence
 
 The run's own files are not redistributed in this repository, but their digests are recorded in the bundle, and `python -m quantscope.cli reproduce` recomputes the published numbers from the per-question outcomes stored next to them:

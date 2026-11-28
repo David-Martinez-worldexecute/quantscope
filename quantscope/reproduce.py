@@ -113,6 +113,8 @@ LADDER_SCHEMA = "quantscope-quant-ladder-v1"
 UNTIE_SCHEMA = "quantscope-untie-deployment-v1"
 DIAGNOSIS_SCHEMA = "quantscope-readout-diagnosis-v1"
 CLASS_DUAL_SCHEMA = "quantscope-class-ablation-dual-v1"
+EFFICIENCY_SCHEMA = "quantscope-class-efficiency-v1"
+CLASS_DUAL_V2_SCHEMA = "quantscope-class-ablation-dual-v2"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1049,6 +1051,96 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_class_dual_v2(payload: dict, checks: list[dict]) -> None:
+    """The corrected class ablation.
+
+    The point of this schema is the reset between iterations, so the check is built around the
+    signature that proves it happened: the seven distances to fp32 must form a band, not a
+    slope, and none may sit near zero.
+    """
+    for field in ("model", "protocol", "baseline", "quantised", "restorations", "ranking",
+                  "accumulation_guard", "retraction", "claims", "raw"):
+        if field not in payload:
+            raise ReproduceError(f"class-dual-v2: missing {field!r}")
+
+    if not payload["protocol"].get("reset_each_iteration"):
+        raise ReproduceError("class-dual-v2: bundle does not declare a per-iteration reset")
+
+    n = payload["protocol"]["questions"]
+    raw = payload["raw"]
+    quant = raw["quantised"]
+    by_kind = {r["kind"]: r for r in payload["restorations"]}
+
+    for kind, block in by_kind.items():
+        cur = raw["restored"][kind]
+        d_ll = [a - b for a, b in zip(cur["loglik"], quant["loglik"])]
+        _record(checks, f"v2:{kind}:delta_loglik", block["delta_loglik"],
+                round(sum(d_ll) / n, 6), 1e-5)
+        _record(checks, f"v2:{kind}:delta_hits", block["delta_hits"],
+                sum(cur["hits"]) - sum(quant["hits"]))
+
+    # The accumulation guard: recompute the distances and assert the band shape.
+    fp = raw["fp32"]["loglik"]
+    dists = {k: round(sum(abs(a - b) for a, b in zip(raw["restored"][k]["loglik"], fp)) / n, 6)
+             for k in by_kind}
+    for kind, d in dists.items():
+        _record(checks, f"v2:{kind}:distance", payload["accumulation_guard"]["distance_to_fp32"][kind], d, 1e-5)
+
+    values = [dists[k] for k in by_kind]
+    monotone = all(values[i] > values[i + 1] for i in range(len(values) - 1))
+    _record(checks, "v2:distances_are_a_band_not_a_slope",
+            payload["accumulation_guard"]["monotone_decreasing"], False)
+    _record(checks, "v2:monotone_recomputed", monotone, False)
+    _record(checks, "v2:min_distance_away_from_zero", min(values) > 1.0, True)
+    _record(checks, "v2:span_wide_enough", (max(values) - min(values)) > 1.0, True)
+
+    # The retraction must still be a retraction.
+    retr = payload["retraction"]
+    _record(checks, "v2:top_contributor_changed",
+            retr["old_top_contributor"] != retr["new_top_contributor"], True)
+    _record(checks, "v2:down_proj_no_longer_whole_deficit",
+            payload["claims"]["down_proj_does_not_recover_whole_deficit"], True)
+    gap = payload["quantised"]["correct"] - payload["baseline"]["correct"]
+    _record(checks, "v2:gap", payload["gap_hits"], gap)
+
+
+def _check_efficiency(payload: dict, checks: list[dict]) -> None:
+    """The size test for the efficiency spread, resting on one controlled pair.
+
+    q_proj and o_proj share shape, parameter count and matrix count in this checkpoint, so a
+    difference between them cannot be a size effect. The check rebuilds the ratio from the
+    per-class rows rather than trusting the summary, and confirms the pair really is matched.
+    """
+    for field in ("architecture", "per_class", "correlations", "natural_experiment",
+                  "verdict", "claims"):
+        if field not in payload:
+            raise ReproduceError(f"efficiency: missing {field!r}")
+
+    rows = {r["kind"]: r for r in payload["per_class"]}
+    q, o = rows["q_proj"], rows["o_proj"]
+
+    _record(checks, "eff:q_o_same_shape", q["shape"], o["shape"])
+    _record(checks, "eff:q_o_same_params", q["params_total"], o["params_total"])
+
+    # Rebuild hits_per_nat from the two stored quantities rather than reading it back.
+    for kind, r in rows.items():
+        if r["delta_loglik"]:
+            _record(checks, f"eff:{kind}:hits_per_nat", r["hits_per_nat"],
+                    round(r["delta_hits"] / r["delta_loglik"], 4), 1e-3)
+
+    ratio = o["hits_per_nat"] / q["hits_per_nat"]
+    _record(checks, "eff:o_over_q_ratio",
+            payload["natural_experiment"]["ratio"], round(ratio, 3), 1e-2)
+    _record(checks, "eff:ratio_exceeds_3x", ratio > 3, True)
+
+    # Shares must sum to 1 across the seven classes.
+    _record(checks, "eff:shares_sum_to_one",
+            round(sum(r["share_of_block_params"] for r in rows.values()), 4), 1.0, 1e-3)
+
+    _record(checks, "eff:size_does_not_explain",
+            payload["verdict"]["size_explains_the_spread"], False)
+
+
 def _check_class_dual(payload: dict, checks: list[dict]) -> None:
     """The two-readout class ablation.
 
@@ -1770,6 +1862,8 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("untie_deployment*.json"))
     paths += sorted(EVIDENCE_DIR.glob("readout_diagnosis*.json"))
     paths += sorted(EVIDENCE_DIR.glob("class_ablation_dual*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("class_efficiency*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("class_ablation_dual_v2*.json"))
     return paths
 
 
@@ -1823,6 +1917,10 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_diagnosis(payload, checks)
     elif schema == CLASS_DUAL_SCHEMA:
         _check_class_dual(payload, checks)
+    elif schema == EFFICIENCY_SCHEMA:
+        _check_efficiency(payload, checks)
+    elif schema == CLASS_DUAL_V2_SCHEMA:
+        _check_class_dual_v2(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:
