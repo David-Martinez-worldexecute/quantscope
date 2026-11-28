@@ -1049,6 +1049,60 @@ All three now run inside `reproduce`, and the bundle refuses to be written if an
 fails. The retired bundle is kept under `docs/evidence/retracted/` with its numbers intact.
 
 
+## The differential hypothesis is dead, and it took seven conditions to kill it
+
+Earlier I proposed that mean log P(correct) tracks accuracy **to the extent the intervention
+penalises previously-correct questions harder than previously-wrong ones**. That claim was
+built on three conditions where the differentials all sat between −0.6 and −1.9, which looked
+like agreement.
+
+The corrected seven-condition run has three where the likelihood is significant and the
+accuracy moves the *other* way:
+
+| class | Δ loglik | z | Δ correct | differential |
+| --- | --- | --- | --- | --- |
+| k_proj | **+1.513** | **+15.4** | **−1** | −0.944 |
+| v_proj | **−0.951** | **−7.5** | **+14** | −1.058 |
+| gate_proj | **−0.325** | **−3.6** | **+12** | −0.532 |
+
+Agreement is 4 of 7. Spearman(differential, Δ correct) = **−0.286**. The sign test — negative
+differential means accuracy rises — returns **False**.
+
+### The part that settles it
+
+`k_proj`, `o_proj`, `up_proj` and `down_proj` all have negative differentials
+(−0.944 / −0.597 / −0.885 / −1.148). **Same sign, opposite outcomes**: k_proj loses a
+question, the other three gain 10 to 34.
+
+A quantity that lives in the same range and separates into opposite results is not the
+quantity driving the outcome.
+
+### Three candidates, three refutations
+
+| candidate | tested on | outcome |
+| --- | --- | --- |
+| structured vs uniform change | 3 conditions | correlations indistinguishable, spread 0.063 |
+| differential penalty | 3 → 7 conditions | holds on 4, contradicted on 3, sign test False |
+| parameter count | matched q/o pair | equal at q and o, which differ 5.5× |
+
+The last row is recomputed from the corrected run: `o_proj` buys 27.33 questions per nat and
+`q_proj` buys 4.99, at identical shape, parameter count and matrix count. The ratio moved from
+9.04× (corrupted data) to **5.48×** (corrected) — still a large difference at identical size,
+so the size refutation survives, but the number I published before was wrong.
+
+### What I am not doing
+
+I am not proposing a fourth mechanism. Three guesses in a row failed because each was tested
+against whatever conditions existed at the time, and the first batch of conditions came from a
+design that turned out to be broken. The honest state is: **the likelihood and the accuracy
+disagree in a way this project cannot yet predict**, and the bundle records that as
+`verdict.differential_is_sufficient: false` rather than as a story.
+
+The discriminator that would matter next is where a class's error enters the residual stream,
+which this design does not measure. That is a different experiment, not another reading of
+these numbers.
+
+
 ## Evidence
 
 The run's own files are not redistributed in this repository, but their digests are recorded in the bundle, and `python -m quantscope.cli reproduce` recomputes the published numbers from the per-question outcomes stored next to them:

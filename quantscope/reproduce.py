@@ -115,6 +115,7 @@ DIAGNOSIS_SCHEMA = "quantscope-readout-diagnosis-v1"
 CLASS_DUAL_SCHEMA = "quantscope-class-ablation-dual-v1"
 EFFICIENCY_SCHEMA = "quantscope-class-efficiency-v1"
 CLASS_DUAL_V2_SCHEMA = "quantscope-class-ablation-dual-v2"
+DIFFERENTIAL_SCHEMA = "quantscope-differential-test-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1051,6 +1052,37 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_differential(payload: dict, checks: list[dict]) -> None:
+    """The differential test, rebuilt from the per-class rows.
+
+    The claim under test is a refutation, so the checks assert the refutation holds: the
+    agreement tally and the contradiction list must both still say the differential fails.
+    """
+    for field in ("per_class", "tally", "correlations", "sign_test", "verdict"):
+        if field not in payload:
+            raise ReproduceError(f"differential: missing {field!r}")
+
+    rows = payload["per_class"]
+    agree = sum(1 for r in rows
+                if (r["delta_loglik"] > 0) == (r["delta_hits"] > 0))
+    _record(checks, "diff:agree_count", payload["tally"]["agree"], agree)
+    _record(checks, "diff:disagree_count", payload["tally"]["disagree"], len(rows) - agree)
+
+    # A disagreement is real evidence only when the likelihood is significant, so the
+    # significant-contradiction list is the load-bearing quantity.
+    significant = [r["kind"] for r in rows
+                   if abs(r["z_loglik"]) > 3 and (r["delta_loglik"] > 0) != (r["delta_hits"] > 0)]
+    _record(checks, "diff:significant_contradictions",
+            payload["tally"]["opposite_but_significant"], significant)
+
+    _record(checks, "diff:differential_fails",
+            payload["verdict"]["differential_is_sufficient"], False)
+    _record(checks, "diff:sign_test_fails",
+            payload["sign_test"]["differential_predicts_accuracy_sign"], False)
+    _record(checks, "diff:rho_negative",
+            payload["correlations"]["spearman_differential_vs_hits"] < 0, True)
+
+
 def _check_class_dual_v2(payload: dict, checks: list[dict]) -> None:
     """The corrected class ablation.
 
@@ -1864,6 +1896,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("class_ablation_dual*.json"))
     paths += sorted(EVIDENCE_DIR.glob("class_efficiency*.json"))
     paths += sorted(EVIDENCE_DIR.glob("class_ablation_dual_v2*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("differential_test*.json"))
     return paths
 
 
@@ -1921,6 +1954,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_efficiency(payload, checks)
     elif schema == CLASS_DUAL_V2_SCHEMA:
         _check_class_dual_v2(payload, checks)
+    elif schema == DIFFERENTIAL_SCHEMA:
+        _check_differential(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:

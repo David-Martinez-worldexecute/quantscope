@@ -1,0 +1,135 @@
+{
+  "schema": "quantscope-differential-test-v1",
+  "generated_utc": "2026-11-28T23:50:55Z",
+  "questions": 600,
+  "question": "does the differential penalty on previously-correct questions predict which way accuracy moves, across seven conditions in one run",
+  "per_class": [
+    {
+      "kind": "q_proj",
+      "delta_loglik": 1.404152,
+      "z_loglik": 22.0143,
+      "delta_hits": 7,
+      "differential_nat": 0.068297,
+      "on_previously_right": 1.457082,
+      "on_previously_wrong": 1.388785,
+      "n_right": 135,
+      "n_wrong": 465,
+      "agree": true,
+      "opposite_but_significant": false
+    },
+    {
+      "kind": "k_proj",
+      "delta_loglik": 1.512691,
+      "z_loglik": 15.3614,
+      "delta_hits": -1,
+      "differential_nat": -0.9437,
+      "on_previously_right": 0.781324,
+      "on_previously_wrong": 1.725023,
+      "n_right": 135,
+      "n_wrong": 465,
+      "agree": false,
+      "opposite_but_significant": true
+    },
+    {
+      "kind": "v_proj",
+      "delta_loglik": -0.951072,
+      "z_loglik": -7.5413,
+      "delta_hits": 14,
+      "differential_nat": -1.057822,
+      "on_previously_right": -1.770884,
+      "on_previously_wrong": -0.713062,
+      "n_right": 135,
+      "n_wrong": 465,
+      "agree": false,
+      "opposite_but_significant": true
+    },
+    {
+      "kind": "o_proj",
+      "delta_loglik": 1.243894,
+      "z_loglik": 11.0455,
+      "delta_hits": 34,
+      "differential_nat": -0.597492,
+      "on_previously_right": 0.780837,
+      "on_previously_wrong": 1.378329,
+      "n_right": 135,
+      "n_wrong": 465,
+      "agree": true,
+      "opposite_but_significant": false
+    },
+    {
+      "kind": "gate_proj",
+      "delta_loglik": -0.325163,
+      "z_loglik": -3.5533,
+      "delta_hits": 12,
+      "differential_nat": -0.532377,
+      "on_previously_right": -0.737755,
+      "on_previously_wrong": -0.205378,
+      "n_right": 135,
+      "n_wrong": 465,
+      "agree": false,
+      "opposite_but_significant": true
+    },
+    {
+      "kind": "up_proj",
+      "delta_loglik": 0.283785,
+      "z_loglik": 3.162,
+      "delta_hits": 10,
+      "differential_nat": -0.88486,
+      "on_previously_right": -0.401981,
+      "on_previously_wrong": 0.482878,
+      "n_right": 135,
+      "n_wrong": 465,
+      "agree": true,
+      "opposite_but_significant": false
+    },
+    {
+      "kind": "down_proj",
+      "delta_loglik": 0.982869,
+      "z_loglik": 7.0106,
+      "delta_hits": 27,
+      "differential_nat": -1.148046,
+      "on_previously_right": 0.093133,
+      "on_previously_wrong": 1.241179,
+      "n_right": 135,
+      "n_wrong": 465,
+      "agree": true,
+      "opposite_but_significant": false
+    }
+  ],
+  "tally": {
+    "agree": 4,
+    "disagree": 3,
+    "disagreements": [
+      "k_proj",
+      "v_proj",
+      "gate_proj"
+    ],
+    "opposite_but_significant": [
+      "k_proj",
+      "v_proj",
+      "gate_proj"
+    ],
+    "significant_conditions": 7
+  },
+  "correlations": {
+    "spearman_differential_vs_hits": -0.2857,
+    "spearman_differential_vs_loglik": 0.2143
+  },
+  "sign_test": {
+    "differential_predicts_accuracy_sign": false,
+    "note": "the simple reading -- negative differential means accuracy rises -- holds only if every row satisfies it"
+  },
+  "verdict": {
+    "differential_is_sufficient": false,
+    "reading": "the differential explains the sign in some conditions and fails in others; with three significant contradictions in one run it cannot be the mechanism on its own"
+  },
+  "limits": [
+    "Seven points. A rank correlation over seven is descriptive; the tally of contradictions is the stronger evidence here.",
+    "Marginal restoration only, so the seven figures do not sum to the total deficit.",
+    "The likelihood here is the correct-option log-probability divided by token count; a different normalisation could change the per-class values, though not the signs of the significant ones."
+  ],
+  "next": "if the differential cannot order the outcomes, the next discriminator has to be something about where the class's error enters the residual stream, which this design does not measure",
+  "sources": {
+    "classes_dual_fixed.json": "per-question arrays for seven conditions"
+  }
+}

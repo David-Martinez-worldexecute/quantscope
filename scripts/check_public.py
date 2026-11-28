@@ -80,6 +80,7 @@ REQUIRED = [
     "docs/evidence/untie_deployment.json",
     "docs/evidence/readout_diagnosis.json",
     "docs/evidence/class_ablation_dual_v2.json",
+    "docs/evidence/differential_test.json",
     "docs/evidence/class_efficiency.json",
     "docs/evidence/qwen35_forward.json",
     "docs/evidence/cifar_compare.json",
