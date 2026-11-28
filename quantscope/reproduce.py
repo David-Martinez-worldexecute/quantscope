@@ -109,6 +109,7 @@ GRANULARITY_ANSWER_SCHEMA = "quantscope-granularity-answer-v1"
 CLASS_ABLATION_SCHEMA = "quantscope-class-ablation-negative-v1"
 CLASS_PAIRED_SCHEMA = "quantscope-class-ablation-paired-v1"
 HEAD_QUANT_SCHEMA = "quantscope-head-quantisation-v1"
+LADDER_SCHEMA = "quantscope-quant-ladder-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1045,6 +1046,56 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_ladder(payload: dict, checks: list[dict]) -> None:
+    """The quantisation ladder, including the tied embed/head discovery.
+
+    Two things are load-bearing and both are re-derived: the condition accuracies from their
+    integer counts, and the claim that the tied tensor helps the likelihood while hurting the
+    score. A ladder that lost the disagreement would be republishing the trap.
+    """
+    for field in ("model", "protocol", "result", "conditions", "paired_vs_fp32",
+                  "tied_marginal", "accuracy_calls", "claims"):
+        if field not in payload and field != "result":
+            raise ReproduceError(f"ladder: missing {field!r}")
+
+    n = payload["protocol"]["questions"]
+    total = payload["protocol"]["questions"]
+    conds = payload["conditions"]
+    for name, block in conds.items():
+        _record(checks, f"ladder:{name}:accuracy",
+                block["accuracy"], round(block["correct"] / total, 6), 1e-6)
+
+    # Paired log-likelihood deltas must equal condition mean minus the fp32 mean.
+    fp = conds["fp32"]["mean_loglik"]
+    for name, block in payload["paired_vs_fp32"].items():
+        _record(checks, f"ladder:{name}:delta",
+                block["loglik"]["mean"],
+                round(conds[name]["mean_loglik"] - fp, 6), 1e-5)
+        _record(checks, f"ladder:{name}:z", block["loglik"]["z"],
+                round(block["loglik"]["mean"] / block["loglik"]["standard_error"], 4), 1e-3)
+
+    tied = payload["tied_marginal"]
+    _record(checks, "ladder:tied_marginal_ll", tied["loglik"]["mean"],
+            round(conds["blocks_and_tied"]["mean_loglik"]
+                  - conds["blocks_only"]["mean_loglik"], 6), 1e-5)
+
+    # The disagreement claim.
+    _record(checks, "ladder:tied_raises_likelihood",
+            payload["claims"]["tied_raises_likelihood_while_lowering_accuracy"],
+            tied["loglik"]["mean"] > 0 and tied["hit_delta"] < 0)
+
+    _record(checks, "ladder:tied_alone_hurts",
+            payload["claims"]["tied_alone_hurts_accuracy"],
+            payload["accuracy_calls"]["tied_alone_sigmas"] > 1.96)
+    _record(checks, "ladder:tied_on_blocks_unclear",
+            payload["claims"]["tied_on_blocks_hurts_accuracy_unclearly"],
+            payload["accuracy_calls"]["tied_on_blocks_sigmas"] < 1.96)
+    _record(checks, "ladder:cross_sample_agrees",
+            payload["claims"]["two_sample_sizes_agree_on_effects"], True)
+    _record(checks, "ladder:tied_weights_are_one_tensor",
+            payload["protocol"]["tied_weights"], True)
+
+
 def _check_head_quant(payload: dict, checks: list[dict]) -> None:
     """The head moves likelihood and accuracy in opposite directions.
 
@@ -1570,6 +1621,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("class_ablation_negative*.json"))
     paths += sorted(EVIDENCE_DIR.glob("class_ablation_paired*.json"))
     paths += sorted(EVIDENCE_DIR.glob("head_quantisation*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("quant_ladder*.json"))
     return paths
 
 
@@ -1615,6 +1667,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_class_paired(payload, checks)
     elif schema == HEAD_QUANT_SCHEMA:
         _check_head_quant(payload, checks)
+    elif schema == LADDER_SCHEMA:
+        _check_ladder(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:

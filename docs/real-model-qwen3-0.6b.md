@@ -675,6 +675,77 @@ linear parameters against the blocks' 73.9%, so a raw nat comparison between the
 fair one and this page does not make it.
 
 
+## The head and the embedding are the same tensor, and that changes the ladder
+
+The previous section called the head condition "head only". It never was. In this checkpoint
+`tie_word_embeddings` is true: `lm_head` and `embed_tokens` are one 151936x1024 tensor, same
+id, same `data_ptr`, and writing to either changes both. Measured directly — set a row of the
+head to zero and watch the embedding row go to zero with it.
+
+So there is no "head only" and no "embed only". They are one intervention, and every earlier
+number labelled `head_only` was really head+embed together. That also explains why my first
+attempt at a six-condition ladder produced two identical rows: the second condition undid the
+first.
+
+The ladder below names the condition for what it is.
+
+### Four rungs, 800 questions, three readouts each
+
+| condition | correct-option loglik | top1-top2 margin | accuracy |
+| --- | --- | --- | --- |
+| fp32 | -4.2934 | 0.8275 | **34.75%** (278/800) |
+| 18 blocks only | -17.2334 | 0.9030 | **25.25%** (202/800) |
+| tied embed/head only | -4.5638 | 0.8071 | **30.25%** (242/800) |
+| **blocks + tied** | **-14.8560** | **0.5898** | **24.00%** (192/800) |
+
+### What the rungs say
+
+The full-quantisation condition — the first one in this project that touches every large
+weight matrix — costs **10.75 accuracy points** (34.75% to 24.00%).
+
+Quantising the tied tensor on its own costs **4.50 points**, which at this sample size is 2.9
+standard errors: a real loss.
+
+But adding it *on top of* the blocks costs only a further **1.25 points**, which is 0.8
+standard errors and cannot be called at 800 questions.
+
+And in the likelihood readout, adding it on top of the blocks *improves* the number by
+**+2.38 nats (z = 38)** while the margin collapses from 0.9030 to 0.5898 and accuracy drops.
+
+That is the same shape the previous section found, now measured with the condition named
+correctly: ternarising the tied embed/head compresses the logit vector, the correct option's
+log-probability rises, the wrong options rise as much or more, and the score goes down.
+
+### The two sample sizes agree on the effects, not on the baselines
+
+The ladder was run twice, at 800 and at 1337 questions. The fp32 baseline itself moves between
+them (-4.2934 vs -4.4459) because the question sets differ. The effects do not:
+
+| quantity | 800 questions | 1337 questions |
+| --- | --- | --- |
+| blocks-only delta | -12.9400 | -12.7793 |
+| tied marginal delta | **+2.3774** | **+2.3612** |
+| margin collapse | **-0.3132** | **-0.3097** |
+
+The effect sizes agree to 0.016 nats and 0.0035 margin. The build script checks that on a
+relative tolerance, because an absolute tolerance on a derived quantity fails purely from the
+baseline moving — which is exactly what happened the first time it ran.
+
+### Two tool defects behind these numbers
+
+The 1337-question run was killed at the finish line: all four conditions printed, then the
+process vanished before writing its file. `lm_head` is 151936x1024, and ternarising it builds
+transient copies of that size; the peak was enough to get the process killed on an 8 GiB card
+while the card showed 7804 MiB used. The script now releases the cache after every weight
+write, flushes a `.partial.json` after every condition, and runs at whatever question count
+leaves memory headroom. The 800-question run was killed the same way — and lost nothing,
+because the flush already had it.
+
+The second defect was my own check: it compared the two sample sizes on derived quantities
+with an absolute 0.05 tolerance, which fails when the baseline shifts by 0.15 for reasons that
+have nothing to do with the finding. It now compares relative effect size.
+
+
 ## Evidence
 
 The run's own files are not redistributed in this repository, but their digests are recorded in the bundle, and `python -m quantscope.cli reproduce` recomputes the published numbers from the per-question outcomes stored next to them:

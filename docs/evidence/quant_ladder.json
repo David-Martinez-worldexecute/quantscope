@@ -1,0 +1,180 @@
+{
+  "accuracy_calls": {
+    "reading": "quantising the tied embed/head alone costs accuracy significantly; adding it on top of the blocks costs a further 1.25 points, which is under one standard error and cannot be called at this sample size",
+    "tied_alone_pp": -4.5,
+    "tied_alone_se_pp": 1.536,
+    "tied_alone_sigmas": 2.93,
+    "tied_on_blocks_pp": -1.25,
+    "tied_on_blocks_sigmas": 0.814
+  },
+  "claims": {
+    "full_quantisation_costs_10_75_points": true,
+    "tied_alone_hurts_accuracy": true,
+    "tied_on_blocks_hurts_accuracy_unclearly": true,
+    "tied_raises_likelihood_while_lowering_accuracy": true,
+    "two_sample_sizes_agree_on_effects": true
+  },
+  "conditions": {
+    "blocks_and_tied": {
+      "accuracy": 0.24,
+      "correct": 192,
+      "mean_loglik": -14.855972,
+      "mean_margin": 0.589845,
+      "wilson95": [
+        0.211692,
+        0.270793
+      ]
+    },
+    "blocks_only": {
+      "accuracy": 0.2525,
+      "correct": 202,
+      "mean_loglik": -17.233418,
+      "mean_margin": 0.903003,
+      "wilson95": [
+        0.223626,
+        0.283739
+      ]
+    },
+    "fp32": {
+      "accuracy": 0.3475,
+      "correct": 278,
+      "mean_loglik": -4.293379,
+      "mean_margin": 0.82748,
+      "wilson95": [
+        0.315303,
+        0.381155
+      ]
+    },
+    "tied_embed_head": {
+      "accuracy": 0.3025,
+      "correct": 242,
+      "mean_loglik": -4.563779,
+      "mean_margin": 0.807131,
+      "wilson95": [
+        0.271676,
+        0.335212
+      ]
+    }
+  },
+  "cross_sample_agreement": {
+    "baseline_shift_nat": 0.152521,
+    "blocks_only_agrees": true,
+    "blocks_only_loglik_1337": -12.7793,
+    "blocks_only_loglik_800": -12.94004,
+    "margin_collapse_1337": -0.3097,
+    "margin_collapse_800": -0.313158,
+    "margin_collapse_agrees": true,
+    "tied_marginal_1337": 2.3612,
+    "tied_marginal_800": 2.377446,
+    "tied_marginal_agrees": true,
+    "tolerance": "relative 5% on the effect size, not absolute nat"
+  },
+  "generated_utc": "2026-11-28T22:01:28Z",
+  "limits": [
+    "800 questions, so the accuracy standard error is about 1.8 points; the 1.25-point cost of adding tied on top of blocks is below that and is reported as unresolved.",
+    "The restore check did not run in this process; that is stated rather than assumed.",
+    "The tied condition mixes two kinds of damage -- token identity through the input embedding and output scaling through the head -- and this design cannot separate them because the two are one tensor.",
+    "One checkpoint, one group size."
+  ],
+  "model": {
+    "name": "Qwen3-0.6B-c1899de289a0"
+  },
+  "paired_vs_fp32": {
+    "blocks_and_tied": {
+      "hit_delta": -86,
+      "loglik": {
+        "excludes_zero": true,
+        "mean": -10.562594,
+        "standard_error": 0.144822,
+        "z": -72.9351
+      },
+      "margin": {
+        "excludes_zero": true,
+        "mean": -0.237635,
+        "standard_error": 0.044922,
+        "z": -5.2899
+      }
+    },
+    "blocks_only": {
+      "hit_delta": -76,
+      "loglik": {
+        "excludes_zero": true,
+        "mean": -12.94004,
+        "standard_error": 0.15177,
+        "z": -85.2609
+      },
+      "margin": {
+        "excludes_zero": false,
+        "mean": 0.075523,
+        "standard_error": 0.048136,
+        "z": 1.5689
+      }
+    },
+    "tied_embed_head": {
+      "hit_delta": -36,
+      "loglik": {
+        "excludes_zero": true,
+        "mean": -0.2704,
+        "standard_error": 0.070374,
+        "z": -3.8424
+      },
+      "margin": {
+        "excludes_zero": false,
+        "mean": -0.020349,
+        "standard_error": 0.035643,
+        "z": -0.5709
+      }
+    }
+  },
+  "protocol": {
+    "conditions": [
+      "fp32",
+      "blocks_only",
+      "tied_embed_head",
+      "blocks_and_tied"
+    ],
+    "coverage": {
+      "block_params": 283115520,
+      "blocks_share_of_block_plus_tied": 0.6453,
+      "fully_quantised_condition": "blocks_and_tied",
+      "tied_params": 155582464
+    },
+    "cross_sample_note": "800 and 1337 questions share a prefix but not a sample size, so the fp32 baseline moves between them while the effects do not; the agreement is checked on effect sizes, not absolute log-likelihoods",
+    "group_size": 64,
+    "layers_quantised": 18,
+    "promotion_note": "the run reached all four conditions and flushed after each, then the process was killed before the final write; this bundle is built from the per-condition flush, and the restore check the original process never reached is reported as absent rather than invented",
+    "questions": 800,
+    "readouts": {
+      "hits": "1 if argmax equals gold",
+      "loglik": "log P(correct option) / token count",
+      "margin": "top1 minus top2 option log-likelihood"
+    },
+    "tied_weights": true,
+    "tied_weights_note": "lm_head and embed_tokens are the same 151936x1024 tensor (tie_word_embeddings true, identical data_ptr), so they cannot be quantised independently and the condition is named tied_embed_head",
+    "truncation": "none"
+  },
+  "restore_check": {
+    "note": "the original process was killed before the restore check; nothing here claims it passed",
+    "passed": null
+  },
+  "schema": "quantscope-quant-ladder-v1",
+  "sources": {
+    "ladder_1337_reference.json": "18269e40226899dda635b0b8027fd9369fe032b2b45f5a85d3ee642a67d87295",
+    "ladder_800.partial.json": "06d8b1e0529dde6027ef874e12f1d248bdde6f76b08ea7dfe0610a4f87a81692"
+  },
+  "tied_marginal": {
+    "hit_delta": -10,
+    "loglik": {
+      "excludes_zero": true,
+      "mean": 2.377446,
+      "standard_error": 0.06197,
+      "z": 38.3647
+    },
+    "margin": {
+      "excludes_zero": true,
+      "mean": -0.313158,
+      "standard_error": 0.032006,
+      "z": -9.7844
+    }
+  }
+}
