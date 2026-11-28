@@ -1,0 +1,143 @@
+{
+  "accuracy": {
+    "baseline": {
+      "accuracy": 0.339566,
+      "correct": 454,
+      "wilson95": [
+        0.314674,
+        0.365378
+      ]
+    },
+    "conditions": [
+      {
+        "accuracy": 0.249813,
+        "correct": 334,
+        "count": 1337,
+        "delta_pp": -8.9753,
+        "group_size": 32,
+        "net_loss": 120,
+        "right_to_wrong": 333,
+        "wilson95": [
+          0.227347,
+          0.273712
+        ],
+        "wrong_to_right": 213
+      },
+      {
+        "accuracy": 0.262528,
+        "correct": 351,
+        "count": 1337,
+        "delta_pp": -7.7038,
+        "group_size": 64,
+        "net_loss": 103,
+        "right_to_wrong": 321,
+        "wilson95": [
+          0.239647,
+          0.28677
+        ],
+        "wrong_to_right": 218
+      },
+      {
+        "accuracy": 0.257292,
+        "correct": 344,
+        "count": 1337,
+        "delta_pp": -8.2274,
+        "group_size": 128,
+        "net_loss": 110,
+        "right_to_wrong": 321,
+        "wilson95": [
+          0.234579,
+          0.281396
+        ],
+        "wrong_to_right": 211
+      }
+    ],
+    "separates_any_pair": false
+  },
+  "claims": {
+    "accuracy_cannot_separate_granularities": true,
+    "cost_is_seven_to_nine_points": true,
+    "likelihood_separates_all_pairs": true,
+    "six_hundred_overstated_the_cost": true,
+    "tests_disagree": true
+  },
+  "generated_utc": "2026-11-28T18:56:55Z",
+  "limits": [
+    "One checkpoint, one model. The ordering g64 > g128 > g32 is measured here and nowhere else.",
+    "The accuracy intervals still overlap, so the ordering is a direction across three consistent measurements, not a proven ranking.",
+    "The paired run used 600 questions while the cost table used 1337; they are the same slice's first 600 rows, so they describe the same questions, not a new draw.",
+    "Scale-statistics were not measured, so the mechanism proposed for g32 being worst stays a hypothesis."
+  ],
+  "model": {
+    "name": "Qwen3-0.6B-c1899de289a0"
+  },
+  "paired_hits": {
+    "32_vs_128": {
+      "a_only": 83,
+      "b_only": 81,
+      "discordant": 164,
+      "p_value": 0.937791
+    },
+    "32_vs_64": {
+      "a_only": 81,
+      "b_only": 75,
+      "discordant": 156,
+      "p_value": 0.689054
+    },
+    "64_vs_128": {
+      "a_only": 74,
+      "b_only": 78,
+      "discordant": 152,
+      "p_value": 0.807846
+    }
+  },
+  "paired_likelihood": {
+    "pairs": {
+      "32_vs_128": {
+        "excludes_zero": true,
+        "mean_diff": -1.051862,
+        "standard_error": 0.102371,
+        "z": -10.275
+      },
+      "32_vs_64": {
+        "excludes_zero": true,
+        "mean_diff": -1.704682,
+        "standard_error": 0.107169,
+        "z": -15.9065
+      },
+      "64_vs_128": {
+        "excludes_zero": true,
+        "mean_diff": 0.65282,
+        "standard_error": 0.081116,
+        "z": 8.048
+      }
+    },
+    "separates_any_pair": true
+  },
+  "previous_600_result": {
+    "baseline_correct": 217,
+    "g128": -11.33,
+    "g32": -11.0,
+    "g64": -12.0,
+    "questions": 600
+  },
+  "protocol": {
+    "cost_questions": 1337,
+    "granularities": [
+      32,
+      64,
+      128
+    ],
+    "layers_quantised": 18,
+    "paired_questions": 600,
+    "readout_cost": "mean log P(option tokens | question + options), divided by token count",
+    "readout_paired": "paired: every question measured under every granularity",
+    "truncation": "none",
+    "why": "accuracy and paired likelihood disagree about the same weights; publishing both is the only honest option, because the accuracy table alone hides a real effect and the paired table alone overstates what it does to the score"
+  },
+  "schema": "quantscope-granularity-answer-v1",
+  "sources": {
+    "paired_600.json": "e2c511b4022a2fadf9e5c8873b3c63b3e4d90d232a594bfd0dfd09d835f00f29",
+    "quant_cost_1337.json": "2e9bbf76564ab8b286dfa15a4ba063b31136d5615559463b3ca72ca9dd1c96d7"
+  }
+}

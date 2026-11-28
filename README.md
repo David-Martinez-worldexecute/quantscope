@@ -8,11 +8,14 @@
 
 - **What it measures.** The accuracy cost of a weight format, on the same questions, with every
   single prediction stored so someone else can re-check it instead of trusting a table.
-- **One result.** On a Forward-Forward network with 1.58-bit weights, ternary costs **4.62 points**;
-  changing only *where the quantization scale is computed* recovers **2.96 of them (64.1%)**. The
-  cost was mostly a scale-alignment problem, not a bit-width problem. Two more figures and the
-  places where the argument breaks are in [what-this-is.md](docs/what-this-is.md).
-- **One command.** `python -m quantscope.cli reproduce` recomputes all **407** published numbers —
+- **One result.** Eighteen layers of ternary weights cost **7.7 to 9.0 accuracy points**
+  on 1,337 questions (33.96% → 24.98–26.25%), and the loss barely depends on the group
+  size. The same weights tell a second, sharper story: the correct option's
+  log-likelihood drops by up to **1.7 nat** between group sizes, with group 64 best and
+  group 32 worst, while accuracy cannot separate them at all (p = 0.69–0.94). Both
+  numbers are published because neither alone is honest — see
+  [the real-model page](docs/real-model-qwen3-0.6b.md).
+- **One command.** `python -m quantscope.cli reproduce` recomputes all **527** published numbers —
   including the 600-question, four-format real-model run, its bootstrap and paired intervals, and
   the CPU timing and held-weight rows — from the
   evidence files in this repository, and fails if any of them stops following from the bytes beside

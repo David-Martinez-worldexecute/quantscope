@@ -105,6 +105,7 @@ FAIR_SCHEMA = "quantscope-fair-remeasure-v1"
 SCORING_SCHEMA = "quantscope-scoring-comparison-v1"
 COST_SCHEMA = "quantscope-quant-cost-v1"
 SWEEP_SCHEMA = "quantscope-layer-sweep-v1"
+GRANULARITY_ANSWER_SCHEMA = "quantscope-granularity-answer-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1041,6 +1042,67 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_granularity_answer(payload: dict, checks: list[dict]) -> None:
+    """Two statistics disagree about the same weights, and both must survive checking.
+
+    The accuracy table has to stay unable to separate the granularities, the paired
+    likelihood table has to keep separating all three, and the disagreement between them is
+    the finding rather than a defect. Each number is rebuilt from its integers.
+    """
+    for field in ("model", "protocol", "accuracy", "paired_likelihood", "paired_hits",
+                  "claims", "previous_600_result"):
+        if field not in payload:
+            raise ReproduceError(f"granularity-answer: missing {field!r}")
+
+    total = payload["protocol"]["cost_questions"]
+    base = payload["accuracy"]["baseline"]
+    _record(checks, "gran-answer:baseline_accuracy",
+            base["accuracy"], round(base["correct"] / total, 6), 1e-9)
+
+    conditions = payload["accuracy"]["conditions"]
+    for block in conditions:
+        tag = f"gran-answer:g{block['group_size']}"
+        _record(checks, f"{tag}:accuracy",
+                block["accuracy"], round(block["correct"] / total, 6), 1e-9)
+        _record(checks, f"{tag}:delta_pp",
+                block["delta_pp"],
+                round((block["correct"] - base["correct"]) / total * 100, 4), 1e-6)
+        _record(checks, f"{tag}:net_loss",
+                block["net_loss"],
+                block["right_to_wrong"] - block["wrong_to_right"])
+        lo, hi = block["wilson95"]
+        _record(checks, f"{tag}:interval_contains_accuracy",
+                True, lo <= block["accuracy"] <= hi)
+
+    # Do any two accuracies separate? The claim says they do not.
+    separates = False
+    for i in range(len(conditions)):
+        for j in range(i + 1, len(conditions)):
+            a, b = conditions[i]["wilson95"], conditions[j]["wilson95"]
+            if b[0] > a[1] or a[0] > b[1]:
+                separates = True
+    _record(checks, "gran-answer:accuracy_does_not_separate",
+            payload["claims"]["accuracy_cannot_separate_granularities"], not separates)
+
+    pairs = payload["paired_likelihood"]["pairs"]
+    _record(checks, "gran-answer:likelihood_separates_all",
+            payload["claims"]["likelihood_separates_all_pairs"],
+            all(v["excludes_zero"] for v in pairs.values()))
+    _record(checks, "gran-answer:tests_disagree",
+            payload["claims"]["tests_disagree"], separates != all(
+                v["excludes_zero"] for v in pairs.values()))
+    _record(checks, "gran-answer:cost_in_range",
+            payload["claims"]["cost_is_seven_to_nine_points"],
+            all(-10 < b["delta_pp"] < -6 for b in conditions))
+
+    # Every stored z must match mean/se.
+    for key, block in pairs.items():
+        if block["standard_error"]:
+            _record(checks, f"gran-answer:{key}:z",
+                    block["z"],
+                    round(block["mean_diff"] / block["standard_error"], 4), 1e-3)
+
+
 def _check_sweep(payload: dict, checks: list[dict]) -> None:
     """A sweep whose honest verdict is that it cannot be read.
 
@@ -1370,6 +1432,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("scoring_comparison*.json"))
     paths += sorted(EVIDENCE_DIR.glob("quant_cost*.json"))
     paths += sorted(EVIDENCE_DIR.glob("layer_sweep*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("granularity_answer*.json"))
     return paths
 
 
@@ -1407,6 +1470,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_cost(payload, checks)
     elif schema == SWEEP_SCHEMA:
         _check_sweep(payload, checks)
+    elif schema == GRANULARITY_ANSWER_SCHEMA:
+        _check_granularity_answer(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:

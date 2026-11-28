@@ -411,6 +411,75 @@ The granularity question stays open. Answering it needs a lower-variance statist
 per-question likelihood change rather than two independent accuracy rates — not more layers.
 
 
+## The cost was overstated, and the granularity question has a two-part answer
+
+Two runs finished after the sections above were written, and together they correct the
+record in two different directions.
+
+### More questions made the cost smaller
+
+The slice held 1,337 distinct questions, not 600, so the same measurement was repeated on
+all of them. Same model, same 18 layers, same readout:
+
+| condition | correct | accuracy | 95% interval | delta vs baseline | net questions lost |
+| --- | --- | --- | --- | --- | --- |
+| FP32 baseline | 454 / 1337 | **33.96%** | [31.47%, 36.54%] | — | — |
+| 18 layers, group 32 | 334 / 1337 | **24.98%** | [22.73%, 27.37%] | **-8.98 pp** | 120 |
+| 18 layers, group 64 | 351 / 1337 | **26.25%** | [23.96%, 28.68%] | **-7.70 pp** | 103 |
+| 18 layers, group 128 | 344 / 1337 | **25.73%** | [23.46%, 28.14%] | **-8.23 pp** | 110 |
+
+The 600-question run reported -11.0, -12.0 and -11.3 points. **Those numbers were too
+severe by about a quarter.** The 600 rows are the first 600 of these 1,337, so this is the
+same slice measured more fully, not a different benchmark — and the larger sample is the
+one to quote.
+
+### Accuracy still cannot separate the granularities
+
+All three intervals overlap pairwise even at 1,337 questions. On the score, group 64 is not
+distinguishable from group 32.
+
+### But the likelihood can, and strongly
+
+A paired run put every one of 600 questions through all three granularities and recorded the
+log-probability each assigned to the *correct* option. Pairing on the question removes its
+difficulty from the variance, and the three come apart immediately:
+
+| condition | mean log P(correct option) |
+| --- | --- |
+| FP32 | -4.244 |
+| group 32 | **-18.884** |
+| group 128 | -17.832 |
+| group 64 | **-17.179** |
+
+| comparison | mean difference | SE | z | 95% interval |
+| --- | --- | --- | --- | --- |
+| g32 vs g64 | **-1.705** | 0.107 | **-15.91** | [-1.915, -1.497] |
+| g32 vs g128 | **-1.052** | 0.102 | **-10.28** | [-1.249, -0.850] |
+| g64 vs g128 | **+0.653** | 0.081 | **+8.05** | [+0.495, +0.813] |
+
+Every interval excludes zero by a wide margin. A 1.70-nat gap is a factor of e^1.70 ≈ 5.5 in
+probability. On the same weights, the same questions, the accuracy comparison returns
+p = 0.69, 0.94 and 0.81 — no signal at all.
+
+**So the honest statement is that the two statistics disagree, and both are right.** Group
+size changes how confident the model is in the correct answer, in a consistent order
+(g64 > g128 > g32, the same order the 1,337-question accuracies show). It does not change
+which answer wins often enough to move a 1,337-question score by more than noise, because
+the confidence change lands on the decision boundary in both directions: net losses are 103,
+110 and 120 questions against gross movements of 300+ each way.
+
+### What this retires
+
+The previous section's "granularity does not matter" was true about accuracy and false about
+the model. The corrected statement is narrower and more useful:
+
+> Group size moves the model's confidence in the correct answer by up to 1.7 nat in a fixed
+> order, and that movement is invisible to accuracy at this sample size.
+
+The scale-statistics measurement that would explain *why* g32 is worst was not run, so the
+mechanism stays a hypothesis rather than a finding.
+
+
 ## Evidence
 
 The run's own files are not redistributed in this repository, but their digests are recorded in the bundle, and `python -m quantscope.cli reproduce` recomputes the published numbers from the per-question outcomes stored next to them:
