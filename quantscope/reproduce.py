@@ -106,6 +106,7 @@ SCORING_SCHEMA = "quantscope-scoring-comparison-v1"
 COST_SCHEMA = "quantscope-quant-cost-v1"
 SWEEP_SCHEMA = "quantscope-layer-sweep-v1"
 GRANULARITY_ANSWER_SCHEMA = "quantscope-granularity-answer-v1"
+CLASS_ABLATION_SCHEMA = "quantscope-class-ablation-negative-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1042,6 +1043,49 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_class_ablation(payload: dict, checks: list[dict]) -> None:
+    """A negative result published as a resolution failure.
+
+    The claims are arithmetic, not judgement: the per-class recoveries must sum to their
+    stored values, the spread must stay under the noise of a pairwise difference, and at
+    least one class must move the wrong way. If a future run produced a real ranking, the
+    "cannot rank" claim would fail here rather than being quietly republished.
+    """
+    for field in ("model", "protocol", "result", "noise", "resolution", "claims"):
+        if field not in payload:
+            raise ReproduceError(f"class-ablation: missing {field!r}")
+
+    result = payload["result"]
+    total = payload["protocol"]["questions"]
+    gap = result["fp32_correct"] - result["quantised_correct"]
+    _record(checks, "ablate:gap_questions", result["gap_questions"], gap)
+    _record(checks, "ablate:gap_pp", result["gap_pp"], round(gap / total * 100, 4), 1e-6)
+
+    for row in result["per_class"]:
+        tag = f"ablate:{row['kind']}"
+        _record(checks, f"{tag}:recovered", row["recovered"],
+                row["correct"] - result["quantised_correct"])
+        if gap:
+            _record(checks, f"{tag}:share", row["share_of_gap"],
+                    round(row["recovered"] / gap, 4), 1e-6)
+
+    # A ranking is only legitimate if the spread clears the noise. It does not.
+    spread = result["spread_questions"]
+    recomputed_spread = (max(r["correct"] for r in result["per_class"])
+                         - min(r["correct"] for r in result["per_class"]))
+    _record(checks, "ablate:spread", spread, recomputed_spread)
+    sd_diff = payload["noise"]["difference_sd_questions"]
+    _record(checks, "ablate:spread_within_noise", True, spread < sd_diff)
+    _record(checks, "ablate:has_negatives", True, len(result["negatives"]) > 0)
+
+    positives = [r["recovered"] for r in result["per_class"] if r["recovered"] > 0]
+    _record(checks, "ablate:max_positive_under_5pct",
+            payload["claims"]["no_class_recovers_more_than_5_percent"],
+            (max(positives) / gap) < 0.05 if gap and positives else False)
+    _record(checks, "ablate:no_ranking_claim",
+            payload["claims"]["measurement_cannot_rank_classes"], spread < sd_diff)
+
+
 def _check_granularity_answer(payload: dict, checks: list[dict]) -> None:
     """Two statistics disagree about the same weights, and both must survive checking.
 
@@ -1433,6 +1477,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("quant_cost*.json"))
     paths += sorted(EVIDENCE_DIR.glob("layer_sweep*.json"))
     paths += sorted(EVIDENCE_DIR.glob("granularity_answer*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("class_ablation_negative*.json"))
     return paths
 
 
@@ -1472,6 +1517,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_sweep(payload, checks)
     elif schema == GRANULARITY_ANSWER_SCHEMA:
         _check_granularity_answer(payload, checks)
+    elif schema == CLASS_ABLATION_SCHEMA:
+        _check_class_ablation(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:

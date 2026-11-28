@@ -1,0 +1,131 @@
+{
+  "claims": {
+    "measurement_cannot_rank_classes": true,
+    "no_class_recovers_more_than_5_percent": true,
+    "previous_kv_gate_down_claim_unsupported": true,
+    "spread_is_within_noise": true
+  },
+  "generated_utc": "2026-11-28T20:02:37Z",
+  "limits": [
+    "A negative recovery is not a finding; reporting one as evidence that a class hurts the model would be wrong.",
+    "The 5% ceiling is an observation about what was measured, not an estimate of the true share; the design cannot see a 5-question effect.",
+    "One checkpoint, one group size, one readout. Accuracy is the readout with the worst resolution here, which is the whole point.",
+    "The restore_check passed, so the harness did put every original weight back; the noise is measurement, not a weights bug."
+  ],
+  "model": {
+    "name": "Qwen3-0.6B-c1899de289a0"
+  },
+  "next": "repeat this with the paired log-likelihood readout, whose resolution is roughly an order of magnitude better at the same sample size",
+  "noise": {
+    "difference_sd_questions": 22.75,
+    "indistinguishable_classes": [
+      "gate_proj",
+      "down_proj",
+      "q_proj",
+      "up_proj",
+      "k_proj",
+      "o_proj",
+      "v_proj"
+    ],
+    "reading": "four classes moved the wrong way, and the whole spread is smaller than the noise of a difference between two of them, so no class can be called the main contributor",
+    "single_measurement_sd_questions": 16.09,
+    "spread_below_difference_sd": true
+  },
+  "protocol": {
+    "classes_tested": [
+      "gate_proj",
+      "down_proj",
+      "q_proj",
+      "up_proj",
+      "k_proj",
+      "o_proj",
+      "v_proj"
+    ],
+    "group_size": 64,
+    "layers_quantised": 18,
+    "method": "quantise every matrix, then restore one projection class to fp32",
+    "questions": 1337,
+    "readout": "mean log P(option tokens) / token count",
+    "restore_check_equals_fp32": true
+  },
+  "resolution": {
+    "note": "scaling n by (current sd / target sd)^2",
+    "questions_here": 1337,
+    "questions_needed_for_4": 21631,
+    "questions_needed_for_8": 5408,
+    "resolvable_effect_questions": 16.09
+  },
+  "result": {
+    "fp32_correct": 454,
+    "gap_pp": 7.7038,
+    "gap_questions": 103,
+    "negatives": [
+      -15,
+      -14,
+      -10,
+      -9
+    ],
+    "per_class": [
+      {
+        "correct": 356,
+        "kind": "gate_proj",
+        "matrices": 18,
+        "recovered": 5,
+        "share_of_gap": 0.0485
+      },
+      {
+        "correct": 355,
+        "kind": "down_proj",
+        "matrices": 18,
+        "recovered": 4,
+        "share_of_gap": 0.0388
+      },
+      {
+        "correct": 354,
+        "kind": "q_proj",
+        "matrices": 18,
+        "recovered": 3,
+        "share_of_gap": 0.0291
+      },
+      {
+        "correct": 342,
+        "kind": "up_proj",
+        "matrices": 18,
+        "recovered": -9,
+        "share_of_gap": -0.0874
+      },
+      {
+        "correct": 341,
+        "kind": "k_proj",
+        "matrices": 18,
+        "recovered": -10,
+        "share_of_gap": -0.0971
+      },
+      {
+        "correct": 337,
+        "kind": "o_proj",
+        "matrices": 18,
+        "recovered": -14,
+        "share_of_gap": -0.1359
+      },
+      {
+        "correct": 336,
+        "kind": "v_proj",
+        "matrices": 18,
+        "recovered": -15,
+        "share_of_gap": -0.1456
+      }
+    ],
+    "positives": [
+      5,
+      4,
+      3
+    ],
+    "quantised_correct": 351,
+    "spread_questions": 20
+  },
+  "schema": "quantscope-class-ablation-negative-v1",
+  "sources": {
+    "class_ablation_1337.json": "db14fa7f5708105aa6460aa42c98f4556b214887f576effeb94e24fa9896642b"
+  }
+}

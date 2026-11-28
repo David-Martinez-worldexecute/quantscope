@@ -480,6 +480,53 @@ The scale-statistics measurement that would explain *why* g32 is worst was not r
 mechanism stays a hypothesis rather than a finding.
 
 
+## A second experiment that cannot answer its own question
+
+Having established that eighteen layers cost about 103 questions, the obvious next question is
+*which matrices carry that loss*. If one projection class were responsible, restoring its
+float32 weights should recover most of the gap, and that would be actionable.
+
+The design: quantise all eighteen layers, then restore **one** projection class at a time.
+
+| class restored | correct | change | share of the 103-question gap |
+| --- | --- | --- | --- |
+| gate_proj | 356 | **+5** | +5% |
+| down_proj | 355 | **+4** | +4% |
+| q_proj | 354 | **+3** | +3% |
+| up_proj | 342 | **−9** | −9% |
+| k_proj | 341 | **−10** | −10% |
+| o_proj | 337 | **−14** | −14% |
+| v_proj | 336 | **−15** | −15% |
+
+**Four of the seven classes made accuracy go down.** Restoring a class to full precision
+cannot damage the model, so those four numbers are measurement noise, not evidence.
+
+The arithmetic says so directly:
+
+| quantity | value |
+| --- | --- |
+| single-measurement binomial SD (n = 1337, p = 0.263) | **16.1 questions** (±1.2 pp) |
+| SD of the difference between two classes | **22.8 questions** |
+| spread across all seven classes | **20 questions** |
+
+The spread is *smaller* than the noise of a single pairwise difference. No class can be
+ranked against another, and the largest observed recovery (+5 questions) is a third of one
+standard deviation.
+
+So the honest statement is not "each class contributes under 5%". It is:
+
+> This design cannot see a per-class effect. Its resolution is ±16 questions per measurement,
+> and the question needs a resolution of a few questions.
+
+The `restore_check` passed — after restoring every original weight the run scored 454/1337,
+identical to float32 — so the negatives are not a weights-handling bug. They are noise, and
+they are published as noise.
+
+Doing this properly needs either roughly 21,000 questions for a 4-question resolution, or the
+paired log-likelihood readout that resolved the granularity question at 600 questions. The
+second is the next step.
+
+
 ## Evidence
 
 The run's own files are not redistributed in this repository, but their digests are recorded in the bundle, and `python -m quantscope.cli reproduce` recomputes the published numbers from the per-question outcomes stored next to them:
