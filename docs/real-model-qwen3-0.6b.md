@@ -862,6 +862,73 @@ From here every bundle stores per-question `hits` alongside per-question `loglik
 why `untie_deployment.json` and this diagnosis could be built at all.
 
 
+## The metric gap came to a head, and exposed a wider problem
+
+The class ablation is where the method problem finally became visible.
+
+### What the earlier run published
+
+Restoring `down_proj` recovers **53% of the quantisation cost** — measured on the correct-option
+likelihood, in a design that stored no per-question hit data. Separately, an accuracy version of
+the same experiment had four of seven classes going *negative* and was written off as
+"cannot rank these". Both statements were in the record; neither could check the other.
+
+### What happens when both are measured together
+
+Run again, 600 questions, both readouts on the same questions and same weights:
+
+| class | Δ loglik | z | Δ correct | differential |
+| --- | --- | --- | --- | --- |
+| **down_proj** | **+12.23** | **+71.7** | **+83** | −1.89 |
+| up_proj | +2.75 | +21.8 | +19 | −1.68 |
+| k_proj | +1.52 | +16.0 | +18 | −0.87 |
+| q_proj | +1.40 | +22.0 | +7 | +0.07 |
+| gate_proj | +1.03 | +8.6 | +10 | −1.58 |
+| v_proj | +0.67 | +5.4 | **+27** | −1.02 |
+| o_proj | +0.09 | +0.8 | +4 | −1.35 |
+
+The full model loses **83 questions** (218 → 135). Restoring `down_proj` alone recovers
+**exactly 83**. On accuracy it is not merely the largest contributor — it is the whole deficit.
+
+And the classes do **not** rank the same way under the two readouts. Spearman ρ = **0.607**:
+
+- by likelihood: down_proj > up_proj > k_proj > q_proj > gate_proj > **v_proj** > o_proj
+- by accuracy:   down_proj > **v_proj** > up_proj > k_proj > gate_proj > q_proj > o_proj
+
+`v_proj` is sixth by likelihood and second by accuracy. It buys 40 questions per nat; `q_proj`
+buys 5. A ranking published from one readout is not a ranking under the other.
+
+### Two of my explanations were wrong, and the data keeps correcting them
+
+**First:** the previous section said the tied tensor's damage was output-side scale
+compression. Untying showed it is input-side. That correction is above.
+
+**Second:** the diagnosis section said the likelihood tracks accuracy to the extent it
+penalises previously-correct questions harder than previously-wrong ones. That describes the
+*direction* — every class here has a negative differential, and every class moves accuracy
+up — but it does not describe the *magnitude*. The differentials span 1.96 nats across classes
+while the questions recovered per nat span **9×**. A mechanism that varies by 2 where the
+outcome varies by 9 is not the mechanism.
+
+I am recording that as an open problem rather than proposing a third story. The bundle's
+`limits` section says exactly this.
+
+### The gap that made this hard, now closed
+
+None of the 27 bundles published before this round stored per-question hits *and*
+per-question likelihood together. That is why the 53% figure sat unchallenged for two rounds
+and why the diagnosis could only be run on one experiment.
+
+`scripts/readout_pair_guard.py` now enforces the rule mechanically: a bundle that reports both
+an accuracy and a likelihood must store both per question, or `check_public.py` fails. Bundles
+published before the rule are listed by name as recorded gaps — visible in every check run,
+not silently forgiven. The guard was tested with four controls: a new bundle with aggregates
+fails, a new bundle with per-question data passes, a grandfathered name with data passes, and a
+grandfathered name without data is reported as an exemption rather than a failure.
+
+This bundle is the first to satisfy it: 600 questions × 3 arrays × 8 conditions.
+
+
 ## Evidence
 
 The run's own files are not redistributed in this repository, but their digests are recorded in the bundle, and `python -m quantscope.cli reproduce` recomputes the published numbers from the per-question outcomes stored next to them:

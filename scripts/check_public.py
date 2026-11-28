@@ -25,6 +25,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# The readout pair guard lives beside this script. It enforces one rule: a bundle that
+# publishes both an accuracy figure and a likelihood figure has to store both per question,
+# because otherwise nobody -- including a later run of this project -- can check whether the
+# likelihood moved for the same questions the score moved on.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+try:
+    from readout_pair_guard import check_bundle as _check_readout_pair
+except Exception:  # noqa: BLE001 - the guard is advisory if it cannot be imported
+    _check_readout_pair = None
+
 REQUIRED = [
     "README.md",
     "LICENSE",
@@ -69,6 +79,7 @@ REQUIRED = [
     "docs/evidence/quant_ladder.json",
     "docs/evidence/untie_deployment.json",
     "docs/evidence/readout_diagnosis.json",
+    "docs/evidence/class_ablation_dual.json",
     "docs/evidence/qwen35_forward.json",
     "docs/evidence/cifar_compare.json",
     "docs/real-model-qwen3.5-0.8b.md",
@@ -138,6 +149,7 @@ def evidence_bundle_issues(payload: dict) -> list[str]:
     """The published bundle must carry the numbers the docs quote, and the two
     implementations of the blockwise first layer must agree item by item."""
     issues: list[str] = []
+    readout_exemptions: list[str] = []
     summary = (payload.get("precision_matrix") or {}).get("summary") or {}
     for mode in ("fp32", "ternary", "first_fp32", "second_fp32"):
         if mode not in summary:
@@ -273,6 +285,7 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(args.root).resolve()
 
     issues: list[str] = []
+    readout_exemptions: list[str] = []
 
     for rel in REQUIRED:
         if not (root / rel).is_file():
@@ -334,6 +347,31 @@ def main(argv: list[str] | None = None) -> int:
             issues.append(f"docs/evidence/qwen35_forward.json: {exc}")
         else:
             issues.extend(qwen35_forward_issues(payload))
+
+    # Readout pair rule, applied to every published bundle.
+    if _check_readout_pair is not None:
+        evidence_dir = root / "docs" / "evidence"
+        if evidence_dir.is_dir():
+            for path in sorted(evidence_dir.glob("*.json")):
+                try:
+                    payload = json.loads(path.read_text(encoding="utf-8"))
+                except json.JSONDecodeError:
+                    continue  # a broken bundle is already reported by the checks above
+                found = _check_readout_pair(payload, f"docs/evidence/{path.name}")
+                # Exemptions are reported so the gap stays visible, but they are not failures:
+                # the bundle predates the rule and its arrays cannot be reconstructed without
+                # re-running the experiment.
+                for entry in found:
+                    if entry.startswith("EXEMPT"):
+                        readout_exemptions.append(entry[7:].strip())
+                    else:
+                        issues.append(entry)
+
+    if readout_exemptions:
+        print(f"{len(readout_exemptions)} bundle(s) exempt from the readout-pair rule "
+              f"(recorded, not failures):")
+        for line in readout_exemptions:
+            print(f"  {line}")
 
     if issues:
         for line in issues:

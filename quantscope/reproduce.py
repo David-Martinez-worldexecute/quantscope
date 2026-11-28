@@ -112,6 +112,7 @@ HEAD_QUANT_SCHEMA = "quantscope-head-quantisation-v1"
 LADDER_SCHEMA = "quantscope-quant-ladder-v1"
 UNTIE_SCHEMA = "quantscope-untie-deployment-v1"
 DIAGNOSIS_SCHEMA = "quantscope-readout-diagnosis-v1"
+CLASS_DUAL_SCHEMA = "quantscope-class-ablation-dual-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1048,6 +1049,52 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_class_dual(payload: dict, checks: list[dict]) -> None:
+    """The two-readout class ablation.
+
+    `restorations` is a list of per-class records, not a mapping; the earlier draft assumed a
+    mapping and crashed. Every delta is rebuilt from the stored per-question arrays, and the
+    claim that down_proj recovers the whole accuracy deficit is checked against the gap.
+    """
+    for field in ("model", "protocol", "baseline", "quantised", "restorations", "ranking",
+                  "down_proj", "efficiency", "claims", "raw"):
+        if field not in payload:
+            raise ReproduceError(f"class-dual: missing {field!r}")
+
+    n = payload["protocol"]["questions"]
+    raw = payload["raw"]
+    quant = raw["quantised"]
+    by_kind = {r["kind"]: r for r in payload["restorations"]}
+
+    for kind, block in by_kind.items():
+        cur = raw["restored"][kind]
+        if len(cur["loglik"]) != n or len(cur["hits"]) != n:
+            raise ReproduceError(f"class-dual: {kind} arrays do not hold {n} questions")
+        d_ll = [a - b for a, b in zip(cur["loglik"], quant["loglik"])]
+        _record(checks, f"cls-dual:{kind}:delta_loglik", block["delta_loglik"],
+                round(sum(d_ll) / n, 6), 1e-5)
+        _record(checks, f"cls-dual:{kind}:delta_hits", block["delta_hits"],
+                sum(cur["hits"]) - sum(quant["hits"]))
+
+    gap_hits = payload["quantised"]["correct"] - payload["baseline"]["correct"]
+    _record(checks, "cls-dual:gap_hits", payload["gap_hits"], gap_hits)
+
+    by_ll = sorted(by_kind, key=lambda k: -by_kind[k]["delta_loglik"])
+    by_hits = sorted(by_kind, key=lambda k: -by_kind[k]["delta_hits"])
+    _record(checks, "cls-dual:ranking_by_loglik", payload["ranking"]["by_loglik"], by_ll)
+    _record(checks, "cls-dual:ranking_by_hits", payload["ranking"]["by_hits"], by_hits)
+
+    dp = payload["down_proj"]
+    _record(checks, "cls-dual:down_proj_largest_by_hits", by_hits[0], "down_proj")
+    _record(checks, "cls-dual:down_proj_largest_by_loglik", by_ll[0], "down_proj")
+    _record(checks, "cls-dual:down_proj_recovers_whole_deficit",
+            dp["recovers_whole_deficit"], dp["delta_hits"] == -gap_hits)
+    _record(checks, "cls-dual:rankings_differ", payload["ranking"]["rankings_differ"],
+            payload["ranking"]["spearman"] < 0.95)
+    _record(checks, "cls-dual:restore_check_passed",
+            payload["claims"]["restore_check_passed"], True)
+
+
 def _check_diagnosis(payload: dict, checks: list[dict]) -> None:
     """When does mean log P(correct) track accuracy.
 
@@ -1722,6 +1769,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("quant_ladder*.json"))
     paths += sorted(EVIDENCE_DIR.glob("untie_deployment*.json"))
     paths += sorted(EVIDENCE_DIR.glob("readout_diagnosis*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("class_ablation_dual*.json"))
     return paths
 
 
@@ -1773,6 +1821,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_untie(payload, checks)
     elif schema == DIAGNOSIS_SCHEMA:
         _check_diagnosis(payload, checks)
+    elif schema == CLASS_DUAL_SCHEMA:
+        _check_class_dual(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:
