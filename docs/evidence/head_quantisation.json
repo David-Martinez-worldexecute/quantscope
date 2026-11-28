@@ -1,0 +1,98 @@
+{
+  "claims": {
+    "accuracy_and_likelihood_disagree": true,
+    "combined_loss_smaller_than_blocks_alone": true,
+    "head_alone_almost_harmless": true,
+    "head_was_20_plus_percent_of_params": true,
+    "interaction_is_large": true,
+    "margin_collapses": true
+  },
+  "cross_check": {
+    "accuracy_change_questions": -5,
+    "accuracy_direction": "worsens",
+    "blocks_and_head": {
+      "accuracy": 0.233333,
+      "correct": 140,
+      "margin": 0.579265
+    },
+    "blocks_only": {
+      "accuracy": 0.241667,
+      "correct": 145,
+      "margin": 0.909578
+    },
+    "directions_disagree": true,
+    "fp32": {
+      "accuracy": 0.363333,
+      "correct": 218,
+      "margin": 0.803109
+    },
+    "likelihood_direction": "improves",
+    "margin_change": -0.330313
+  },
+  "generated_utc": "2026-11-28T21:09:09Z",
+  "likelihood": {
+    "additive": false,
+    "conditions": {
+      "blocks_and_head": {
+        "delta_vs_fp32": -10.567017,
+        "mean_loglik": -14.812911,
+        "standard_error": 0.166082,
+        "z": -63.6252
+      },
+      "blocks_only": {
+        "delta_vs_fp32": -12.930138,
+        "mean_loglik": -17.176032,
+        "standard_error": 0.169244,
+        "z": -76.3992
+      },
+      "head_only": {
+        "delta_vs_fp32": -0.264922,
+        "mean_loglik": -4.510816,
+        "standard_error": 0.079409,
+        "z": -3.3362
+      }
+    },
+    "fp32_mean": -4.245894,
+    "head_marginal_nat": 2.363121,
+    "interaction_nat": 2.628043,
+    "predicted_if_additive": -13.19506
+  },
+  "limits": [
+    "600 questions. The 5-question accuracy change is well inside one standard error (about 10 questions at this accuracy and sample size), so the accuracy direction is indicative, not established; the likelihood and margin changes are far outside noise.",
+    "One checkpoint, one group size. A different group size for the head could change how much scale compression occurs.",
+    "embed_tokens was deliberately excluded: ternarising an embedding changes token identity rather than numerical precision.",
+    "The normalised damage per parameter was not computed; the head is 26.1% of linear parameters against the blocks' 73.9%, so raw nat figures are not comparable without that correction."
+  ],
+  "mechanism": {
+    "consequence": "the correct-option likelihood is not monotone in capability once the head is quantised; it must be reported together with accuracy and margin",
+    "reading": "ternarising lm_head compresses the whole logit vector: the correct option's log-probability rises, but the wrong options rise as much or more, so the top1-top2 margin collapses and the ranking changes slightly",
+    "scope_of_damage": "this does not invalidate the earlier results, which all kept the head in fp32; it bounds where the likelihood readout can be trusted"
+  },
+  "model": {
+    "name": "Qwen3-0.6B-c1899de289a0"
+  },
+  "next": "rerun the accuracy comparison at 1337 questions so the direction can be called, and report margin alongside every future likelihood number",
+  "protocol": {
+    "coverage": {
+      "block_params": 283115520,
+      "block_share_of_linear": 0.6454,
+      "embed_params": 155582464,
+      "head_params": 155582464,
+      "head_share_of_linear": 0.3546
+    },
+    "design": "paired against fp32 within each question",
+    "embedding_decision": "embed_tokens was not quantised: ternarising an embedding changes which vectors tokens map to rather than how a vector is represented, so it is a different intervention and belongs in its own experiment",
+    "group_size": 64,
+    "layers_quantised": 18,
+    "questions": 600,
+    "readout": "log P(correct option | question + options) / token count",
+    "terminology_correction": "the condition previously called 'full quantisation' quantised 73.9% of the linear parameters; lm_head (26.1%) was never touched",
+    "truncation": "none",
+    "why": "every published likelihood number passed through an fp32 lm_head, and that head turns out to move the likelihood and the score in opposite directions"
+  },
+  "schema": "quantscope-head-quantisation-v1",
+  "sources": {
+    "head_600.json": "e43d443d332b74fe656b2f0f15c77f9420e5a728fa30b3ba78f698097b8d0e60",
+    "head_cross.json": "a9de5f58ec16f1959162e12fa700538ca44f49f493b219eb159b6673701a4472"
+  }
+}

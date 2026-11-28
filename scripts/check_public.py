@@ -65,6 +65,7 @@ REQUIRED = [
     "docs/evidence/granularity_answer.json",
     "docs/evidence/class_ablation_negative.json",
     "docs/evidence/class_ablation_paired.json",
+    "docs/evidence/head_quantisation.json",
     "docs/evidence/qwen35_forward.json",
     "docs/evidence/cifar_compare.json",
     "docs/real-model-qwen3.5-0.8b.md",

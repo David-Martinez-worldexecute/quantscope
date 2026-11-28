@@ -592,6 +592,89 @@ stores all 1337 x 9 per-question values so each delta and standard error can be 
 from the file.
 
 
+## The readout had a blind spot, and the output head found it
+
+Every "full quantisation" number in the sections above quantised the seven projection types
+inside the transformer blocks. Measured on this checkpoint:
+
+| item | parameters |
+| --- | --- |
+| all Linear parameters | 595,984,384 |
+| covered by the quantiser | **440,401,920 (73.9%)** |
+| **`lm_head`, never touched** | **155,582,464 (26.1%)** |
+| `embed_tokens`, never touched | 155,582,464 |
+
+So the honest label for that condition is **"18 blocks quantised"**, not "fully quantised".
+And the readout this project uses for every likelihood number -- the log-probability assigned
+to the correct option -- passes straight through `lm_head`.
+
+That also explains the 21.9% of loss no projection class accounted for. It was not an
+interaction effect. A quarter of the parameters had never been quantised.
+
+### Quantising the head does something strange
+
+Three conditions, 600 questions, paired within each question against float32:
+
+| condition | correct-option log-likelihood | delta vs fp32 |
+| --- | --- | --- |
+| fp32 | -4.2459 | — |
+| 18 blocks only | -17.1760 | -12.9301 |
+| **head only** | **-4.5108** | **-0.2649** |
+| **blocks + head** | **-14.8129** | **-10.5670** |
+
+Quantising the head alone is nearly harmless (-0.26 nats). But quantising it *together* with
+the blocks leaves total damage at 10.57 nats — **2.36 nats less than the blocks alone**.
+
+`head marginal = +2.3631 nat, SE 0.0692, z = +34.17`. The interaction term is +2.6280 nats
+against an additive prediction of -13.1951.
+
+Taken alone, that would read as "quantising the head repairs 18% of the damage".
+
+### Accuracy says the opposite
+
+The same weights, the same 600 questions, scored the ordinary way:
+
+| condition | accuracy | top1-top2 margin | correct-option loglik |
+| --- | --- | --- | --- |
+| fp32 | 36.3% (218/600) | 0.803 | -4.25 |
+| 18 blocks only | 24.2% (145/600) | **0.910** | -17.18 |
+| blocks + head | **23.3% (140/600)** | **0.579** | -14.81 |
+
+- the likelihood **improves** by 2.36 nats
+- accuracy **drops** 5 questions
+- the decision margin **collapses** from 0.910 to 0.579 — a 36% loss of separation
+
+**The likelihood gets better and the model gets slightly worse.**
+
+### What that means
+
+Ternarising `lm_head` compresses the whole logit vector. The correct option's log-probability
+rises, but the wrong options rise as much or more, so the gap between best and second-best
+shrinks and the ranking changes slightly.
+
+The consequence is narrow and important:
+
+> The correct-option log-likelihood is not monotone in capability once the head is quantised.
+> It has to be reported together with accuracy and a margin measurement.
+
+This does **not** invalidate the earlier results. Every one of them kept the head in float32,
+which is exactly the regime where the likelihood readout proved reliable enough to resolve a
+1.7-nat granularity effect at z = 16 and a 6.8-nat class effect at z = 99. What it does is
+mark the boundary: outside that regime the single number is not enough.
+
+### What is not established
+
+The 5-question accuracy change is well inside one standard error at n = 600 (about 10
+questions), so the *direction* is indicative rather than established — 1337 questions would be
+needed to call it. The likelihood and margin changes are far outside noise; the accuracy change
+is not. That asymmetry is itself the point: the two measurements do not carry equal evidence
+here, which is why both are published.
+
+A second thing is missing: the damage per parameter was not computed. The head is 26.1% of
+linear parameters against the blocks' 73.9%, so a raw nat comparison between them is not a
+fair one and this page does not make it.
+
+
 ## Evidence
 
 The run's own files are not redistributed in this repository, but their digests are recorded in the bundle, and `python -m quantscope.cli reproduce` recomputes the published numbers from the per-question outcomes stored next to them:

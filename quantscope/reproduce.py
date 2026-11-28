@@ -108,6 +108,7 @@ SWEEP_SCHEMA = "quantscope-layer-sweep-v1"
 GRANULARITY_ANSWER_SCHEMA = "quantscope-granularity-answer-v1"
 CLASS_ABLATION_SCHEMA = "quantscope-class-ablation-negative-v1"
 CLASS_PAIRED_SCHEMA = "quantscope-class-ablation-paired-v1"
+HEAD_QUANT_SCHEMA = "quantscope-head-quantisation-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1044,6 +1045,50 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_head_quant(payload: dict, checks: list[dict]) -> None:
+    """The head moves likelihood and accuracy in opposite directions.
+
+    The bundle is only honest if all three measurements are present and the disagreement is
+    real, so each direction is re-derived from the stored integers rather than trusted.
+    """
+    for field in ("model", "protocol", "likelihood", "cross_check", "mechanism", "claims"):
+        if field not in payload:
+            raise ReproduceError(f"head-quant: missing {field!r}")
+
+    like = payload["likelihood"]
+    conds = like["conditions"]
+    fp32 = like["fp32_mean"]
+
+    for name, block in conds.items():
+        _record(checks, f"head:{name}:mean_plus_delta",
+                block["mean_loglik"], round(fp32 + block["delta_vs_fp32"], 6), 1e-5)
+        _record(checks, f"head:{name}:z", block["z"],
+                round(block["delta_vs_fp32"] / block["standard_error"], 4), 1e-3)
+
+    head_marginal = conds["blocks_and_head"]["delta_vs_fp32"] - \
+        conds["blocks_only"]["delta_vs_fp32"]
+    _record(checks, "head:marginal", like["head_marginal_nat"], round(head_marginal, 6), 1e-6)
+
+    predicted = conds["head_only"]["delta_vs_fp32"] + conds["blocks_only"]["delta_vs_fp32"]
+    _record(checks, "head:interaction", like["interaction_nat"],
+            round(conds["blocks_and_head"]["delta_vs_fp32"] - predicted, 6), 1e-6)
+
+    # The finding: likelihood improves while accuracy does not.
+    cross = payload["cross_check"]
+    _record(checks, "head:accuracy_change", cross["accuracy_change_questions"],
+            cross["blocks_and_head"]["correct"] - cross["blocks_only"]["correct"])
+    _record(checks, "head:directions_disagree", cross["directions_disagree"],
+            head_marginal > 0 and cross["accuracy_change_questions"] < 0)
+    _record(checks, "head:margin_collapses", payload["claims"]["margin_collapses"],
+            cross["blocks_and_head"]["margin"] < cross["blocks_only"]["margin"])
+    _record(checks, "head:coverage_over_20pct",
+            payload["claims"]["head_was_20_plus_percent_of_params"],
+            payload["protocol"]["coverage"]["head_share_of_linear"] > 0.2)
+    _record(checks, "head:head_alone_small",
+            payload["claims"]["head_alone_almost_harmless"],
+            abs(conds["head_only"]["delta_vs_fp32"]) < 0.5)
+
+
 def _check_class_paired(payload: dict, checks: list[dict]) -> None:
     """The paired readout resolved what accuracy could not.
 
@@ -1524,6 +1569,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("granularity_answer*.json"))
     paths += sorted(EVIDENCE_DIR.glob("class_ablation_negative*.json"))
     paths += sorted(EVIDENCE_DIR.glob("class_ablation_paired*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("head_quantisation*.json"))
     return paths
 
 
@@ -1567,6 +1613,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_class_ablation(payload, checks)
     elif schema == CLASS_PAIRED_SCHEMA:
         _check_class_paired(payload, checks)
+    elif schema == HEAD_QUANT_SCHEMA:
+        _check_head_quant(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:
