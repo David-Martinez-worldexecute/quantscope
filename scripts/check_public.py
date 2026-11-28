@@ -68,6 +68,7 @@ REQUIRED = [
     "docs/evidence/head_quantisation.json",
     "docs/evidence/quant_ladder.json",
     "docs/evidence/untie_deployment.json",
+    "docs/evidence/readout_diagnosis.json",
     "docs/evidence/qwen35_forward.json",
     "docs/evidence/cifar_compare.json",
     "docs/real-model-qwen3.5-0.8b.md",

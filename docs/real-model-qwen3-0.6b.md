@@ -805,6 +805,63 @@ the correction must name a previous claim, state a revision, the two must differ
 record what forced the revision.
 
 
+## When does mean log P(correct) track accuracy, and when does it lie?
+
+Three conditions now have per-question data for both readouts, so the question can be asked
+directly: what distinguishes the case where the likelihood agreed with the score from the two
+where it contradicted it?
+
+### The first hypothesis was wrong
+
+I guessed the difference would be structural: that a working likelihood delta would correlate
+with the option margin while a failing one would be a uniform shift.
+
+Measured, `corr(delta loglik, delta margin)` is **-0.149 / -0.171 / -0.108** for blocks, head
+and embedding — a spread of **0.063**. There is no structural difference to find. The
+hypothesis is recorded as rejected rather than quietly dropped.
+
+### What the data does support
+
+Accuracy depends on the **ranking** of the four option scores. The mean log P(correct) depends
+on their **level**. A likelihood change can only track a score change if it pushes questions
+the model already got right down harder than questions it already got wrong — through that
+asymmetry, and only through it, does the level move in a direction that also reorders.
+
+Measured on the 218 questions the baseline answered correctly:
+
+| condition | Δ on previously-right | Δ on previously-wrong | differential | Δ accuracy |
+| --- | --- | --- | --- | --- |
+| blocks only | -13.51 | -11.50 | **-2.01** | **-83 questions** |
+| output head only | +0.44 | +1.04 | -0.60 | **±0 questions** |
+| input embed only | -0.20 | +0.39 | -0.59 | -38 questions |
+
+Only the blocks move the two groups apart by more than a nat, and only the blocks move
+accuracy substantially.
+
+The three regimes are distinct and all three are needed to make the point:
+
+- **large and differential** — blocks push previously-correct questions down 2 nats harder
+  than previously-wrong ones; the mean falls and the ranking follows.
+- **large and common** — the head lifts everything together (+0.44 and +1.04); the mean rises
+  and nothing reorders, so accuracy is untouched on all 600 questions.
+- **small and differential** — the embedding nudges the two groups in opposite directions by
+  only about 0.4 nats each, so the mean lands at +0.17, near nothing; but the per-question
+  pushes are enough to carry 38 questions across the boundary.
+
+The third regime is the dangerous one. A mean near zero reads as "no effect" while the
+ranking has genuinely moved.
+
+### A gap this exposed
+
+No earlier bundle in this project stored per-question hits and per-question likelihood
+together — every bundle that reports both reports them as aggregates. So this test could only
+be run on the one experiment that happened to keep both, and it cannot be applied
+retroactively to the granularity, layer-sweep or class-ablation results.
+
+From here every bundle stores per-question `hits` alongside per-question `loglik`, which is
+why `untie_deployment.json` and this diagnosis could be built at all.
+
+
 ## Evidence
 
 The run's own files are not redistributed in this repository, but their digests are recorded in the bundle, and `python -m quantscope.cli reproduce` recomputes the published numbers from the per-question outcomes stored next to them:

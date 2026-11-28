@@ -1,0 +1,116 @@
+{
+  "claims": {
+    "blocks_differential_exceeds_one_nat": true,
+    "differential_orders_like_accuracy": true,
+    "embedding_moves_ranking_without_moving_the_mean": true,
+    "head_is_a_common_shift_not_a_ranking_change": true,
+    "structural_hypothesis_rejected": true
+  },
+  "finding": "the readout tracks accuracy to the extent it penalises previously-correct questions harder than previously-wrong ones; blocks do that by 2.0 nats, the head and the embedding by only about 0.6",
+  "generated_utc": "2026-11-28T22:37:25Z",
+  "hypothesis_rejected": {
+    "correlation_spread": 0.063,
+    "statement": "first guess was that the working readout's delta would correlate with the margin while the failing one's would be a uniform shift; measured correlations are all about -0.1 to -0.2, so there is no such structural difference",
+    "why_rejected": "corr(delta loglik, delta margin) is blocks_only -0.149, untied_head_only -0.171, untied_embed_only -0.108 -- a spread of 0.063, with none of them large"
+  },
+  "limits": [
+    "Correlation and group means are descriptive; they show the channel the readout does or does not use, not why the weights produce it.",
+    "The -1.0 nat separation used to call the blocks' delta 'differential enough' is a round number chosen after seeing three conditions; with three points it is not a fitted threshold.",
+    "One checkpoint, group 64, 600 questions. The 38-question embedding effect is about 3 standard errors; the head's zero change is exact on this slice.",
+    "Only questions the baseline answered correctly are compared; a question the baseline got wrong can also move without changing accuracy, and that case is not separated here."
+  ],
+  "mechanism": {
+    "accuracy": "depends on the ranking of the four option scores: a question is right when the correct option has the highest score",
+    "mean_loglik": "depends on the level of the correct option's score, which no ranking uses",
+    "three_regimes": {
+      "large_and_common": "head: everything rises together, accuracy unchanged",
+      "large_and_differential": "blocks: -2.01 nat apart, accuracy falls 83 questions",
+      "small_and_differential": "embedding: 0.59 nat apart, mean lands near zero, but the per-question pushes are enough to move 38 questions across the boundary"
+    },
+    "when_they_agree": "when the intervention pushes previously-correct questions down harder than previously-wrong ones, the level moves in a direction that also reorders questions; only then does the mean read the same thing accuracy does"
+  },
+  "methodological_gap": "no earlier bundle in this project stored per-question hits and per-question likelihood together, so this diagnosis could not be run on any historical condition; every bundle that reports both readouts reports them as aggregates",
+  "next": "every future bundle must store per-question hits alongside per-question likelihood, so this test can be run on new conditions without repeating the experiment",
+  "per_condition": {
+    "blocks_only": {
+      "corr_dloglik_dmargin": -0.1487,
+      "delta_loglik_gini_like": 0.3417,
+      "delta_loglik_mean": -12.227375,
+      "delta_loglik_sd": 4.178234,
+      "delta_margin_mean": -0.000631,
+      "delta_margin_sd": 1.343841,
+      "dloglik_on_previously_right": -13.506353,
+      "dloglik_on_previously_wrong": -11.497487,
+      "net_hit_change": -83,
+      "questions_gained": 76,
+      "questions_kept": 59,
+      "questions_lost": 159,
+      "questions_right_before": 218
+    },
+    "untied_embed_only": {
+      "corr_dloglik_dmargin": -0.1081,
+      "delta_loglik_gini_like": 10.1886,
+      "delta_loglik_mean": 0.173508,
+      "delta_loglik_sd": 1.767806,
+      "delta_margin_mean": 0.009095,
+      "delta_margin_sd": 0.957396,
+      "dloglik_on_previously_right": -0.19986,
+      "dloglik_on_previously_wrong": 0.386582,
+      "net_hit_change": -38,
+      "questions_gained": 38,
+      "questions_kept": 142,
+      "questions_lost": 76,
+      "questions_right_before": 218
+    },
+    "untied_head_only": {
+      "corr_dloglik_dmargin": -0.1711,
+      "delta_loglik_gini_like": 1.5944,
+      "delta_loglik_mean": 0.81968,
+      "delta_loglik_sd": 1.306894,
+      "delta_margin_mean": -0.152945,
+      "delta_margin_sd": 0.671252,
+      "dloglik_on_previously_right": 0.440508,
+      "dloglik_on_previously_wrong": 1.036066,
+      "net_hit_change": 0,
+      "questions_gained": 33,
+      "questions_kept": 185,
+      "questions_lost": 33,
+      "questions_right_before": 218
+    }
+  },
+  "questions": 600,
+  "schema": "quantscope-readout-diagnosis-v1",
+  "source": "untie_600.json per-question loglik / margin / hits",
+  "sources": {
+    "diagnosis_600.json": "da6245a1468a04cdf40947e583a9f0696a8a1668f2fe419789e0aae4d5a7be5c"
+  },
+  "verdict": {
+    "blocks_only": {
+      "differential_penalty_nat": -2.008866,
+      "dloglik_on_previously_right": -13.506353,
+      "dloglik_on_previously_wrong": -11.497487,
+      "effect_over_spread": 2.9264,
+      "net_hit_change": -83,
+      "readout_should_track_accuracy": true,
+      "why": "the delta punishes previously-correct questions harder than previously-wrong ones, which is the only way accuracy can fall"
+    },
+    "untied_embed_only": {
+      "differential_penalty_nat": -0.586442,
+      "dloglik_on_previously_right": -0.19986,
+      "dloglik_on_previously_wrong": 0.386582,
+      "effect_over_spread": 0.0981,
+      "net_hit_change": -38,
+      "readout_should_track_accuracy": false,
+      "why": "the delta barely distinguishes correct from wrong questions; the mean moves without the ranking following it"
+    },
+    "untied_head_only": {
+      "differential_penalty_nat": -0.595558,
+      "dloglik_on_previously_right": 0.440508,
+      "dloglik_on_previously_wrong": 1.036066,
+      "effect_over_spread": 0.6272,
+      "net_hit_change": 0,
+      "readout_should_track_accuracy": false,
+      "why": "the delta barely distinguishes correct from wrong questions; the mean moves without the ranking following it"
+    }
+  }
+}

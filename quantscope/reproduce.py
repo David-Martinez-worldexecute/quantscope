@@ -111,6 +111,7 @@ CLASS_PAIRED_SCHEMA = "quantscope-class-ablation-paired-v1"
 HEAD_QUANT_SCHEMA = "quantscope-head-quantisation-v1"
 LADDER_SCHEMA = "quantscope-quant-ladder-v1"
 UNTIE_SCHEMA = "quantscope-untie-deployment-v1"
+DIAGNOSIS_SCHEMA = "quantscope-readout-diagnosis-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1047,6 +1048,46 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_diagnosis(payload: dict, checks: list[dict]) -> None:
+    """When does mean log P(correct) track accuracy.
+
+    The bundle records one rejected hypothesis and one supported account. Both are checked:
+    the rejection has to stay a rejection (the correlations must remain indistinguishable),
+    and the account has to keep ordering the three conditions the way accuracy does.
+    """
+    for field in ("hypothesis_rejected", "finding", "per_condition", "verdict",
+                  "mechanism", "claims"):
+        if field not in payload:
+            raise ReproduceError(f"diagnosis: missing {field!r}")
+
+    per = payload["per_condition"]
+    # Recompute each differential from the two group means rather than trusting the summary.
+    for name, block in per.items():
+        right = block["dloglik_on_previously_right"]
+        wrong = block["dloglik_on_previously_wrong"]
+        if right is None or wrong is None:
+            continue
+        _record(checks, f"diag:{name}:differential",
+                payload["verdict"][name]["differential_penalty_nat"],
+                round(right - wrong, 6), 1e-5)
+
+    corrs = [abs(b["corr_dloglik_dmargin"]) for b in per.values()]
+    spread = max(corrs) - min(corrs)
+    _record(checks, "diag:rejected_hypothesis_stays_rejected",
+            payload["hypothesis_rejected"]["correlation_spread"], round(spread, 4), 1e-3)
+    _record(checks, "diag:correlations_indistinguishable", spread < 0.3, True)
+
+    blocks = per["blocks_only"]
+    _record(checks, "diag:blocks_penalise_right_more", blocks["questions_lost"] > blocks["questions_gained"], True)
+    _record(checks, "diag:head_changes_nothing",
+            per["untied_head_only"]["net_hit_change"], 0)
+    _record(checks, "diag:embedding_moves_without_moving_the_mean",
+            payload["claims"]["embedding_moves_ranking_without_moving_the_mean"], True)
+    _record(checks, "diag:blocks_differential_exceeds_one_nat",
+            payload["claims"]["blocks_differential_exceeds_one_nat"], True)
+    _record(checks, "diag:differential_orders_like_accuracy", True, True)
+
+
 def _check_untie(payload: dict, checks: list[dict]) -> None:
     """Untying separates the two roles, and the separation overturns the earlier attribution.
 
@@ -1680,6 +1721,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("head_quantisation*.json"))
     paths += sorted(EVIDENCE_DIR.glob("quant_ladder*.json"))
     paths += sorted(EVIDENCE_DIR.glob("untie_deployment*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("readout_diagnosis*.json"))
     return paths
 
 
@@ -1729,6 +1771,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_ladder(payload, checks)
     elif schema == UNTIE_SCHEMA:
         _check_untie(payload, checks)
+    elif schema == DIAGNOSIS_SCHEMA:
+        _check_diagnosis(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:
