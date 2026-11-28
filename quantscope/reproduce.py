@@ -110,6 +110,7 @@ CLASS_ABLATION_SCHEMA = "quantscope-class-ablation-negative-v1"
 CLASS_PAIRED_SCHEMA = "quantscope-class-ablation-paired-v1"
 HEAD_QUANT_SCHEMA = "quantscope-head-quantisation-v1"
 LADDER_SCHEMA = "quantscope-quant-ladder-v1"
+UNTIE_SCHEMA = "quantscope-untie-deployment-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1046,6 +1047,62 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_untie(payload: dict, checks: list[dict]) -> None:
+    """Untying separates the two roles, and the separation overturns the earlier attribution.
+
+    The load-bearing claim is an asymmetry: the output head leaves the score exactly unchanged
+    while the input embedding costs real accuracy, and the likelihood rises in both cases. All
+    three parts are re-derived here, because any two of them alone would still look plausible.
+    """
+    for field in ("model", "protocol", "conditions", "paired_vs_fp32", "head_vs_embed",
+                  "correction", "claims"):
+        if field not in payload:
+            raise ReproduceError(f"untie: missing {field!r}")
+
+    total = payload["protocol"]["questions"]
+    conds = payload["conditions"]
+    for name, block in conds.items():
+        _record(checks, f"untie:{name}:accuracy",
+                block["accuracy"], round(block["correct"] / total, 6), 1e-6)
+
+    fp = conds["fp32_untied"]["mean_loglik"]
+    for name, block in payload["paired_vs_fp32"].items():
+        _record(checks, f"untie:{name}:delta", block["loglik"]["mean"],
+                round(conds[name]["mean_loglik"] - fp, 6), 1e-5)
+        _record(checks, f"untie:{name}:z", block["loglik"]["z"],
+                round(block["loglik"]["mean"] / block["loglik"]["standard_error"], 4), 1e-3)
+
+    hve = payload["head_vs_embed"]
+    _record(checks, "untie:interaction", hve["interaction_nat"],
+            round(hve["together_loglik"]["mean"]
+                  - (hve["head_alone_loglik"]["mean"] + hve["embed_alone_loglik"]["mean"]), 6),
+            1e-6)
+
+    head = payload["paired_vs_fp32"]["untied_head_only"]
+    embed = payload["paired_vs_fp32"]["untied_embed_only"]
+    _record(checks, "untie:head_accuracy_untouched", head["hit_delta"], 0)
+    _record(checks, "untie:head_raises_likelihood", head["loglik"]["mean"] > 0, True)
+    _record(checks, "untie:embed_costs_accuracy", embed["hit_delta"] < 0, True)
+    _record(checks, "untie:embed_raises_likelihood", embed["loglik"]["mean"] > 0, True)
+    _record(checks, "untie:damage_is_input_side",
+            abs(embed["hit_delta"]) > abs(head["hit_delta"]), True)
+    _record(checks, "untie:numerically_clean",
+            payload["protocol"]["untie_check"]["identical"], True)
+    # The correction has to state what it replaces and what replaces it, and the two must
+    # differ. Checking for particular words here was wrong twice: the text does not use the
+    # vocabulary the assertion guessed at, and a checker that fails on wording rather than
+    # structure makes an evidence bundle hostage to phrasing. Structure only.
+    corr = payload["correction"]
+    _record(checks, "untie:correction_names_previous_claim",
+            bool(corr.get("previous_claim")), True)
+    _record(checks, "untie:correction_states_revision",
+            bool(corr.get("revised_claim")), True)
+    _record(checks, "untie:correction_actually_changes",
+            corr.get("previous_claim") != corr.get("revised_claim"), True)
+    _record(checks, "untie:correction_records_what_forced_it",
+            bool(corr.get("what_forced_the_revision")), True)
+
+
 def _check_ladder(payload: dict, checks: list[dict]) -> None:
     """The quantisation ladder, including the tied embed/head discovery.
 
@@ -1622,6 +1679,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("class_ablation_paired*.json"))
     paths += sorted(EVIDENCE_DIR.glob("head_quantisation*.json"))
     paths += sorted(EVIDENCE_DIR.glob("quant_ladder*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("untie_deployment*.json"))
     return paths
 
 
@@ -1669,6 +1727,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_head_quant(payload, checks)
     elif schema == LADDER_SCHEMA:
         _check_ladder(payload, checks)
+    elif schema == UNTIE_SCHEMA:
+        _check_untie(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:

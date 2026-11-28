@@ -1,0 +1,221 @@
+{
+  "claims": {
+    "embed_also_raises_likelihood": true,
+    "embed_costs_accuracy": true,
+    "head_leaves_accuracy_untouched": true,
+    "head_raises_likelihood": true,
+    "likelihood_mislabels_both_components": true,
+    "tied_cost_is_input_side": true,
+    "untie_is_numerically_clean": true
+  },
+  "conditions": {
+    "blocks_only": {
+      "accuracy": 0.225,
+      "correct": 135,
+      "mean_loglik": -16.473269,
+      "mean_margin": 0.802478
+    },
+    "fp32_untied": {
+      "accuracy": 0.363333,
+      "correct": 218,
+      "mean_loglik": -4.245894,
+      "mean_margin": 0.803109
+    },
+    "tied_both": {
+      "accuracy": 0.258333,
+      "correct": 155,
+      "mean_loglik": -14.330736,
+      "mean_margin": 0.555657
+    },
+    "untied_both_no_blocks": {
+      "accuracy": 0.306667,
+      "correct": 184,
+      "mean_loglik": -4.510816,
+      "mean_margin": 0.80141
+    },
+    "untied_embed_only": {
+      "accuracy": 0.3,
+      "correct": 180,
+      "mean_loglik": -4.072385,
+      "mean_margin": 0.812204
+    },
+    "untied_full": {
+      "accuracy": 0.258333,
+      "correct": 155,
+      "mean_loglik": -14.33074,
+      "mean_margin": 0.555656
+    },
+    "untied_head_only": {
+      "accuracy": 0.363333,
+      "correct": 218,
+      "mean_loglik": -3.426214,
+      "mean_margin": 0.650164
+    }
+  },
+  "correction": {
+    "implication": "the correct-option likelihood is not merely imprecise here, it points the wrong way for both components: it rises while accuracy is unchanged (head) and while accuracy falls (embed)",
+    "previous_claim": "quantising the tied embed/head costs accuracy and raises the likelihood, because ternarising lm_head compresses the logit vector",
+    "revised_claim": "the accuracy cost comes from the input embedding, not the output head; quantising the output head alone leaves the correct/wrong ranking completely unchanged on all 600 questions while raising the correct-option likelihood",
+    "what_forced_the_revision": "untying the weights; with one shared tensor the two roles could not be measured apart, and the combined number was silently attributed to the output side"
+  },
+  "generated_utc": "2026-11-28T22:33:37Z",
+  "head_vs_embed": {
+    "binomial_se_pp": 2.0412,
+    "embed_alone_loglik": {
+      "excludes_zero": true,
+      "mean": 0.173508,
+      "standard_error": 0.07217,
+      "z": 2.4041
+    },
+    "embed_alone_pp": -6.3333,
+    "embed_alone_sigmas": 3.103,
+    "head_alone_loglik": {
+      "excludes_zero": true,
+      "mean": 0.81968,
+      "standard_error": 0.053354,
+      "z": 15.3631
+    },
+    "head_alone_pp": 0.0,
+    "head_alone_sigmas": 0.0,
+    "interaction_nat": -1.258111,
+    "together_loglik": {
+      "excludes_zero": true,
+      "mean": -0.264923,
+      "standard_error": 0.079409,
+      "z": -3.3362
+    }
+  },
+  "limits": [
+    "One checkpoint, one group size, 600 questions. The accuracy standard error is about 2 points, so the 6.33-point embedding cost is solid and the 0-question head change is exact but specific to this slice.",
+    "Untying is a deployment variant: the released model ties these weights. Every number here describes a configuration a user would have to construct.",
+    "The two roles are now separated but the interaction term is still real: quantising both is not the sum of the parts, and this design does not explain why.",
+    "Only the input embedding's role as a lookup table was altered; positional embeddings and layer norms were never touched and are outside this design."
+  ],
+  "model": {
+    "name": "Qwen3-0.6B-c1899de289a0"
+  },
+  "paired_vs_fp32": {
+    "blocks_only": {
+      "hit_delta": -83,
+      "loglik": {
+        "excludes_zero": true,
+        "mean": -12.227375,
+        "standard_error": 0.170576,
+        "z": -71.683
+      },
+      "margin": {
+        "excludes_zero": false,
+        "mean": -0.000631,
+        "standard_error": 0.054862,
+        "z": -0.0115
+      }
+    },
+    "tied_both": {
+      "hit_delta": -63,
+      "loglik": {
+        "excludes_zero": true,
+        "mean": -10.084843,
+        "standard_error": 0.157773,
+        "z": -63.9201
+      },
+      "margin": {
+        "excludes_zero": true,
+        "mean": -0.247452,
+        "standard_error": 0.055165,
+        "z": -4.4856
+      }
+    },
+    "untied_both_no_blocks": {
+      "hit_delta": -34,
+      "loglik": {
+        "excludes_zero": true,
+        "mean": -0.264923,
+        "standard_error": 0.079409,
+        "z": -3.3362
+      },
+      "margin": {
+        "excludes_zero": false,
+        "mean": -0.001699,
+        "standard_error": 0.041287,
+        "z": -0.0412
+      }
+    },
+    "untied_embed_only": {
+      "hit_delta": -38,
+      "loglik": {
+        "excludes_zero": true,
+        "mean": 0.173508,
+        "standard_error": 0.07217,
+        "z": 2.4041
+      },
+      "margin": {
+        "excludes_zero": false,
+        "mean": 0.009095,
+        "standard_error": 0.039086,
+        "z": 0.2327
+      }
+    },
+    "untied_full": {
+      "hit_delta": -63,
+      "loglik": {
+        "excludes_zero": true,
+        "mean": -10.084847,
+        "standard_error": 0.157773,
+        "z": -63.92
+      },
+      "margin": {
+        "excludes_zero": true,
+        "mean": -0.247453,
+        "standard_error": 0.055165,
+        "z": -4.4857
+      }
+    },
+    "untied_head_only": {
+      "hit_delta": 0,
+      "loglik": {
+        "excludes_zero": true,
+        "mean": 0.81968,
+        "standard_error": 0.053354,
+        "z": 15.3631
+      },
+      "margin": {
+        "excludes_zero": true,
+        "mean": -0.152945,
+        "standard_error": 0.027404,
+        "z": -5.5812
+      }
+    }
+  },
+  "protocol": {
+    "conditions": [
+      "fp32_untied",
+      "blocks_only",
+      "tied_both",
+      "untied_head_only",
+      "untied_embed_only",
+      "untied_both_no_blocks",
+      "untied_full"
+    ],
+    "group_size": 64,
+    "layers_quantised": 28,
+    "questions": 600,
+    "supersedes": "the attribution in head_quantisation.json, which held the tied tensor's accuracy cost to be output-side scale compression; it is input-side",
+    "tie_now": false,
+    "tie_was": true,
+    "truncation": "none",
+    "untie_check": {
+      "identical": true,
+      "max_drift": 1.448e-06,
+      "note": "untying copies the shared weight into a separate tensor; at fp32 the model must be numerically unchanged"
+    },
+    "why": "the previous bundle could not separate output scaling from input token identity because the two weights are one tensor; untying makes the attribution possible and overturns it"
+  },
+  "restore": {
+    "drift": 0.000164,
+    "passed": true
+  },
+  "schema": "quantscope-untie-deployment-v1",
+  "sources": {
+    "untie_600.json": "1e2e601edad091f562a0606d4124ba2b914ff1761ecc19af4414b9e83596d65f"
+  }
+}

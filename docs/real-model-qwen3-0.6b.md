@@ -746,6 +746,65 @@ with an absolute 0.05 tolerance, which fails when the baseline shifts by 0.15 fo
 have nothing to do with the finding. It now compares relative effect size.
 
 
+## Separating the tied tensor, and overturning the previous explanation
+
+The section above attributed the tied embed/head's accuracy cost to output-logit scale
+compression. That was a guess made necessary by the weights being one tensor. Untying them
+makes the attribution checkable, and the check fails: **the damage is on the input side, not
+the output side.**
+
+Untying is done by setting `tie_word_embeddings = false` and giving `lm_head` its own
+Parameter initialised from the shared weight. At fp32 the untied model must reproduce the tied
+one exactly, and it does — max per-question drift `1.45e-06`, which is float rounding.
+
+| condition | correct-option loglik | Δ loglik | Δ accuracy |
+| --- | --- | --- | --- |
+| fp32 (untied) | -4.2459 | — | 218/600 = 36.33% |
+| **output head only** | **-3.4262** | **+0.8197 (z=+15.4)** | **218/600 — zero change** |
+| **input embed only** | -4.0724 | **+0.1735 (z=+2.4)** | **180/600 = 30.00% (−38 questions)** |
+| head + embed | -4.5108 | -0.2649 | 184/600 = 30.67% (−34) |
+| tied both (blocks + tied) | -14.3307 | -10.0848 | 155/600 = 25.83% (−63) |
+| blocks only | -16.4733 | -12.2274 | 135/600 = 22.50% (−83) |
+
+### What the split shows
+
+**Quantising the output head changes the score on exactly zero of 600 questions** while
+raising the correct-option likelihood by 0.82 nats at z = 15.4.
+
+**Quantising the input embedding costs 6.33 points** — 3.1 standard errors — while also
+raising the likelihood, by 0.17 nats.
+
+So the likelihood readout is not merely imprecise in this regime. It points the wrong way for
+both components: it rises when accuracy is untouched, and it rises when accuracy falls.
+
+The two do not add: their interaction term is **−1.26 nats**, so quantising both is worse than
+the sum of the parts.
+
+### Why the earlier explanation was wrong
+
+With the weights tied, a single number covered two distinct interventions. The combined
+result — accuracy down, likelihood up — was consistent with scale compression, and I wrote
+that down. Untying shows the likelihood rise actually comes from the head, which touches
+nothing that decides the ranking, while the accuracy loss comes from the embedding, which
+decides which vectors tokens start from.
+
+The lesson is narrower than "be careful": an experiment that cannot separate two mechanisms
+will produce an explanation for whichever one is more intuitive. The tied model made the wrong
+attribution almost inevitable.
+
+### Two checker failures worth recording
+
+The first version of this bundle omitted the fp32 baseline from its own condition table, so
+the verification pass had nothing to check the deltas against — the bundle stated every delta
+relative to a row it did not contain.
+
+The second version's checker asserted that the correction text contained the word "output".
+It does not; it says "compresses the logit vector". A checker that fails on vocabulary rather
+than structure makes an evidence bundle hostage to phrasing, so the check is now structural:
+the correction must name a previous claim, state a revision, the two must differ, and it must
+record what forced the revision.
+
+
 ## Evidence
 
 The run's own files are not redistributed in this repository, but their digests are recorded in the bundle, and `python -m quantscope.cli reproduce` recomputes the published numbers from the per-question outcomes stored next to them:
