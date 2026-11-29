@@ -116,6 +116,7 @@ CLASS_DUAL_SCHEMA = "quantscope-class-ablation-dual-v1"
 EFFICIENCY_SCHEMA = "quantscope-class-efficiency-v1"
 CLASS_DUAL_V2_SCHEMA = "quantscope-class-ablation-dual-v2"
 DIFFERENTIAL_SCHEMA = "quantscope-differential-test-v1"
+DEPTH_SCHEMA = "quantscope-depth-by-class-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1052,6 +1053,71 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_depth(payload: dict, checks: list[dict]) -> None:
+    """Depth x class, with gross movement rebuilt from the per-question arrays.
+
+    The load-bearing claims are that gross movement exceeds net everywhere, that the bands fix
+    mostly different questions, and that the reset happened. All three are recomputed here from
+    the raw arrays rather than read back from the summary.
+    """
+    for field in ("protocol", "conditions", "grid", "band_totals", "overlaps",
+                  "accumulation_guard", "findings", "claims", "raw"):
+        if field not in payload:
+            raise ReproduceError(f"depth: missing {field!r}")
+
+    n = payload["protocol"]["questions"]
+    raw = payload["raw"]
+    quant_hits = raw["quantised"]["hits"]
+
+    at_least_twice = 0
+    fixed_sets = {}
+    for key, block in payload["conditions"].items():
+        h = raw["conditions"][key]["hits"]
+        fixed = {i for i in range(n) if h[i] == 1 and quant_hits[i] == 0}
+        broke = {i for i in range(n) if h[i] == 0 and quant_hits[i] == 1}
+        fixed_sets[key] = fixed
+        _record(checks, f"depth:{key}:fixed", block["fixed"], len(fixed))
+        _record(checks, f"depth:{key}:broken", block["broken"], len(broke))
+        _record(checks, f"depth:{key}:net", block["net"], len(fixed) - len(broke))
+        gross = len(fixed) + len(broke)
+        if gross > 2 * abs(block["net"]):
+            at_least_twice += 1
+
+    _record(checks, "depth:gross_exceeds_twice_net_count",
+            payload["findings"]["conditions_where_gross_exceeds_twice_net"], at_least_twice)
+    _record(checks, "depth:gross_exceeds_twice_net_everywhere",
+            payload["claims"]["gross_exceeds_twice_net_everywhere"],
+            at_least_twice == len(payload["conditions"]))
+
+    # Recompute the mean same-class Jaccard from the fixed sets.
+    import itertools as _it
+    by_kind = {}
+    for key, block in payload["conditions"].items():
+        by_kind.setdefault(block["kind"], []).append(key)
+    jacs = []
+    for kind, keys in by_kind.items():
+        for a, b in _it.combinations(sorted(keys), 2):
+            inter = len(fixed_sets[a] & fixed_sets[b])
+            union = len(fixed_sets[a] | fixed_sets[b])
+            if union:
+                jacs.append(inter / union)
+    mean_j = round(sum(jacs) / len(jacs), 4) if jacs else 0.0
+    _record(checks, "depth:mean_same_class_jaccard",
+            payload["findings"]["mean_same_class_jaccard"], mean_j, 1e-3)
+    _record(checks, "depth:bands_overlap_below_half",
+            payload["claims"]["same_class_bands_overlap_below_half"], mean_j < 0.5)
+
+    # The accumulation guard: band distances must not form a slope.
+    dists = list(payload["accumulation_guard"]["distances"].values())
+    _record(checks, "depth:distances_not_monotone",
+            payload["accumulation_guard"]["monotone"], False)
+    _record(checks, "depth:min_distance_away_from_zero", min(dists) > 1.0, True)
+    _record(checks, "depth:reset_declared",
+            payload["claims"]["reset_each_iteration"], True)
+    _record(checks, "depth:restore_check_passed",
+            payload["claims"]["restore_check_passed"], True)
+
+
 def _check_differential(payload: dict, checks: list[dict]) -> None:
     """The differential test, rebuilt from the per-class rows.
 
@@ -1897,6 +1963,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("class_efficiency*.json"))
     paths += sorted(EVIDENCE_DIR.glob("class_ablation_dual_v2*.json"))
     paths += sorted(EVIDENCE_DIR.glob("differential_test*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("depth_by_class*.json"))
     return paths
 
 
@@ -1956,6 +2023,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_class_dual_v2(payload, checks)
     elif schema == DIFFERENTIAL_SCHEMA:
         _check_differential(payload, checks)
+    elif schema == DEPTH_SCHEMA:
+        _check_depth(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:

@@ -1103,6 +1103,73 @@ which this design does not measure. That is a different experiment, not another 
 these numbers.
 
 
+## Net question change was the wrong number, and every class ranking used it
+
+Three refuted mechanisms in a row prompted a different question: is "which class" even the
+right axis? The projection classes sit at every depth, so if a class effect is really a depth
+effect in disguise, ranking by class measures the wrong thing.
+
+Twenty-one conditions — seven classes × three depth bands — with both readouts per question and
+a reset before every condition.
+
+### The result
+
+Fixing one class inside one band (net correct, 400 questions, deficit −52):
+
+| class | early (0–8) | middle (9–18) | late (19–27) | sum | best band |
+| --- | --- | --- | --- | --- | --- |
+| **o_proj** | +14 | **+32** | +21 | **+67** | middle |
+| q_proj | +10 | +8 | +9 | +27 | early |
+| up_proj | +10 | +12 | +3 | +25 | middle |
+| v_proj | +3 | **+17** | +3 | +23 | middle |
+| down_proj | +8 | **+2** | +12 | +22 | late |
+| k_proj | **+1** | +6 | +10 | +17 | late |
+| gate_proj | **+12** | −3 | −2 | +7 | early |
+
+Band totals are **+58 / +74 / +56** — the load is spread almost evenly across depth, not
+concentrated anywhere.
+
+And some classes reverse sign with depth: `gate_proj` helps early (+12) and hurts later
+(−3, −2); `k_proj` goes the other way (+1 → +10). These are depth effects that were being read
+as class effects.
+
+### But the table is the wrong table
+
+The number in every cell is a **net**, and net is not what happened. Recomputing from the
+per-question arrays for `o_proj`:
+
+| band | questions **fixed** | questions **broken** | net |
+| --- | --- | --- | --- |
+| early | **49** | **35** | +14 |
+| middle | **73** | **41** | +32 |
+| late | **57** | **36** | +21 |
+
+**"+14" is the residue of 84 questions moving in both directions.** In all 21 conditions the
+gross movement exceeds twice the absolute net.
+
+This project's class rankings — "o_proj is largest, down_proj second, k_proj useless" — were
+all ordered by that residue.
+
+### The bands fix different questions
+
+The fixed sets barely overlap. Same class, different bands, mean Jaccard **0.129**:
+
+- early ∩ middle = 19, early ∩ late = 14, middle ∩ late = 11
+- union 138, sum 179
+
+So restoring `o_proj` early and restoring it late repair mostly *different* questions. That is
+why net effects do not add: `o_proj` summed across bands is +67 while the full-depth
+restoration measured +34 on a different question set. Neither number is a partition of the
+other, and the two runs share no baseline.
+
+### What changes in practice
+
+Every ablation bundle from here reports fixed, broken, net, and the pairwise overlap of fixed
+sets. `reproduce` recomputes all four from the arrays, so a bundle cannot quietly publish only
+the residue. The `publish_depth.py` guard refuses to write unless gross genuinely exceeds twice
+the net in at least three quarters of conditions.
+
+
 ## Evidence
 
 The run's own files are not redistributed in this repository, but their digests are recorded in the bundle, and `python -m quantscope.cli reproduce` recomputes the published numbers from the per-question outcomes stored next to them:
