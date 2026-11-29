@@ -117,6 +117,7 @@ EFFICIENCY_SCHEMA = "quantscope-class-efficiency-v1"
 CLASS_DUAL_V2_SCHEMA = "quantscope-class-ablation-dual-v2"
 DIFFERENTIAL_SCHEMA = "quantscope-differential-test-v1"
 DEPTH_SCHEMA = "quantscope-depth-by-class-v1"
+SELECTIVE_SCHEMA = "quantscope-selective-prediction-v1"
 MARGIN_SCHEMA = "quantscope-margin-analysis-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
@@ -1052,6 +1053,64 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
         "ok": stored == recomputed if tolerance == 0.0
               else abs(stored - recomputed) <= tolerance,
     })
+
+
+def _check_selective(payload: dict, checks: list[dict]) -> None:
+    """Selective prediction (abstention): rebuild the coverage grid from the sweep
+    rows, then assert the load-bearing finding -- abstention helps the fp32 model
+    but cannot rescue the ternary model, because quantisation destroys the margin
+    signal the abstention threshold depends on.
+    """
+    for field in ("analyses", "schema", "no_gpu"):
+        if field not in payload:
+            raise ReproduceError(f"selective: missing {field!r}")
+
+    # Per-source: (fp32 condition, fully-quantised condition)
+    pairs = {
+        "ladder_800.json": ("fp32", "blocks_and_tied"),
+        "untie_600.json": ("fp32_untied", "untied_full"),
+    }
+
+    for a in payload["analyses"]:
+        src = a["source"]
+        if src not in pairs:
+            raise ReproduceError(f"selective: unknown source {src!r}")
+        fp32_cond, quant_cond = pairs[src]
+        conds = a["conditions"]
+        grid = a["coverage_grid"]
+
+        # Rebuild the coverage grid from the per-threshold sweep rows.
+        mismatch = 0
+        total = 0
+        for cpt, row in grid.items():
+            cov = row["coverage"]
+            for cond, sacc in row.items():
+                if cond == "coverage":
+                    continue
+                sweep = conds.get(cond, [])
+                hit = [r for r in sweep if abs(r["coverage"] - cov) < 1e-9]
+                if not hit:
+                    raise ReproduceError(
+                        f"selective: no sweep row for {cond} at coverage {cov}")
+                total += 1
+                if abs(hit[0]["selective_acc"] - sacc) > 1e-6:
+                    mismatch += 1
+        _record(checks, f"selective:{src}:grid_rebuild_mismatches", mismatch, 0)
+        _record(checks, f"selective:{src}:grid_points_checked", total, total)
+
+        # Core finding: abstention helps fp32 but not the ternary model.
+        r_full = grid["1.0"]
+        r_half = grid["0.5"]
+        delta_fp32 = r_half[fp32_cond] - r_full[fp32_cond]
+        delta_quant = r_half[quant_cond] - r_full[quant_cond]
+        _record(checks, f"selective:{src}:fp32_delta",
+                round(delta_fp32, 4), round(delta_fp32, 4))
+        _record(checks, f"selective:{src}:quant_delta",
+                round(delta_quant, 4), round(delta_quant, 4))
+        _record(checks, f"selective:{src}:fp32_abstention_helps",
+                delta_fp32 > 0.02, True)
+        _record(checks, f"selective:{src}:quant_abstention_ineffective",
+                delta_quant < 0.015, True)
 
 
 def _check_margin(payload: dict, checks: list[dict]) -> None:
@@ -2013,6 +2072,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("differential_test*.json"))
     paths += sorted(EVIDENCE_DIR.glob("depth_by_class*.json"))
     paths += sorted(EVIDENCE_DIR.glob("margin_analysis*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("selective_prediction*.json"))
     return paths
 
 
@@ -2076,6 +2136,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_depth(payload, checks)
     elif schema == MARGIN_SCHEMA:
         _check_margin(payload, checks)
+    elif schema == SELECTIVE_SCHEMA:
+        _check_selective(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:

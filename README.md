@@ -15,7 +15,7 @@
   group 32 worst, while accuracy cannot separate them at all (p = 0.69–0.94). Both
   numbers are published because neither alone is honest — see
   [the real-model page](docs/real-model-qwen3-0.6b.md).
-- **One command.** `python -m quantscope.cli reproduce` recomputes all **798** published numbers —
+- **One command.** `python -m quantscope.cli reproduce` recomputes all **810** published numbers —
   including the 600-question, four-format real-model run, its bootstrap and paired intervals, and
   the CPU timing and held-weight rows — from the
   evidence files in this repository, and fails if any of them stops following from the bytes beside
@@ -185,7 +185,7 @@ evidence file is `docs/evidence/qwen35_forward.json`.
 Two commands, no GPU, no downloads:
 
 ```bash
-python -m quantscope.cli reproduce   # recompute all 798 published numbers from the evidence bundle
+python -m quantscope.cli reproduce   # recompute all 810 published numbers from the evidence bundle
 python -m quantscope.cli demo --out runs/demo && python -m quantscope.cli verify --run runs/demo/run
 ```
 

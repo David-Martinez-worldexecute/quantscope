@@ -1214,6 +1214,27 @@ Both inequalities point the same way: the questions that move under a restore ar
 
 The evidence bundle `docs/evidence/margin_analysis.json` (`quantscope-margin-analysis-v1`, 21,185 bytes, SHA-256 `3a1bb5f38f5f3740…`) stores `per_condition` (one entry per of the 21 conditions, with `broke_vs_keep_margin` and `fixed_vs_still_margin`: `mean_a`, `mean_b`, `ratio`), the aggregate `findings`, and the single `exception` entry. `python -m quantscope.cli reproduce` recomputes the two counts and the mean ratio from the stored per-condition numbers, re-derives the `findings` booleans and checks the exception, and fails if any of them disagrees.
 
+## Abstention cannot rescue the ternary model (selective prediction)
+
+The margin analysis showed that quantisation pushes questions past the decision line, and that the questions which move are the ones already near the boundary. That raises a practical question: if the model is uncertain on its mistakes, can an inference-side mechanism — temperature scaling or selective prediction (abstention) — refuse to answer the questions it is unsure about, and so recover usability without retraining?
+
+**Temperature scaling is a monotonic transform.** It rescales the log-probabilities by a factor but does not change the argmax, so it cannot change which answer the model picks. It only changes how confident the model looks. It cannot recover a wrong answer, so it is not a candidate here.
+
+**Selective prediction** is the mechanism that can change the accuracy: sort questions by the model's margin (the gap between the top choice and the runner-up), and refuse to answer the ones with the lowest margin. The accuracy on the questions that are *kept* is the selective accuracy; the fraction of questions kept is the coverage. The hypothesis is that a quantised model, being wrong mostly on boundary questions, can refuse those and keep its correct answers, so selective accuracy rises even as coverage falls.
+
+The two evidence bundles that carry per-question `margin` and `hits` arrays — `ladder_800.json` (800 questions, 4 conditions) and `untie_600.json` (600 questions, 7 conditions) — are swept at nine coverage points from 100% down to 50%, discarding the lowest-margin half of the questions:
+
+- **FP32 abstention works.** In `ladder_800`, dropping from full coverage to 50% lifts FP32 selective accuracy from 34.75% to **39.25%** (+4.5 points). In `untie_600`, FP32_untied goes from 36.33% to **40.33%** (+4.0 points), and `untied_head_only` — which barely loses accuracy — from 36.33% to **42.33%** (+6.0 points, the largest gain).
+- **Full ternary abstention does not work, and is slightly harmful.** In `ladder_800`, `blocks_and_tied` (all blocks ternary) falls from 24.00% to **23.50%** (−0.5 points: refusing to answer the uncertain questions removes more correct answers than wrong ones). In `untie_600`, `blocks_only` goes from 22.50% to **22.33%** (−0.17 points), and `untied_full` rises only 25.83% → 26.67% (+0.84 points, negligible).
+
+The pattern is consistent across every condition: **the smaller the accuracy loss a condition incurs, the more intact its margin signal, and the more abstention helps; the larger the accuracy loss, the more the margin signal is destroyed by quantisation, and the less abstention helps — until it hurts.** This is exactly what the margin analysis predicts: when quantisation flattens the margins of the questions it gets wrong, those questions no longer look *uncertain*, so they are not the ones abstention discards, and discarding the genuinely low-margin questions removes correct answers instead.
+
+A carry-over check confirms the decision boundary does not transfer. The FP32 threshold that keeps 50% coverage (0.053) applied to the fully ternary model's margins yields selective accuracy 0.239, essentially equal to the ternary model's full-coverage accuracy 0.240 — the FP32 confidence calibration carries no information to the ternary model.
+
+**Conclusion: the accuracy loss of ternary quantisation is not a calibration or confidence problem.** No inference-side mechanism can recover it — temperature scaling cannot change the argmax, and abstention relies on a margin signal that quantisation destroys. The inference-side calibration direction is closed; the loss has to be addressed at the weight or representation level.
+
+The evidence bundle `docs/evidence/selective_prediction.json` (`quantscope-selective-prediction-v1`, 2,367,927 bytes, SHA-256 `556cbd96ecf5c7e9…`, `no_gpu: true`) stores two analyses, each with the per-condition `sweep` rows (`threshold`, `coverage`, `selective_acc`, `kept`), the nine-point `coverage_grid`, and a `carry_over` section. `python -m quantscope.cli reproduce` rebuilds each coverage grid from the stored sweep rows, checks the two core claims (FP32 abstention helps, full-ternary abstention does not), and fails if any of them disagrees.
+
 ## Reproduce it
 
 ```

@@ -83,6 +83,7 @@ REQUIRED = [
     "docs/evidence/differential_test.json",
     "docs/evidence/depth_by_class.json",
     "docs/evidence/margin_analysis.json",
+    "docs/evidence/selective_prediction.json",
     "docs/evidence/class_efficiency.json",
     "docs/evidence/qwen35_forward.json",
     "docs/evidence/cifar_compare.json",
