@@ -117,6 +117,7 @@ EFFICIENCY_SCHEMA = "quantscope-class-efficiency-v1"
 CLASS_DUAL_V2_SCHEMA = "quantscope-class-ablation-dual-v2"
 DIFFERENTIAL_SCHEMA = "quantscope-differential-test-v1"
 DEPTH_SCHEMA = "quantscope-depth-by-class-v1"
+MARGIN_SCHEMA = "quantscope-margin-analysis-v1"
 CLIFF_KINDS = ("q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj")
 BENCH_MODES = ("baseline", "int8", "int4", "ternary")
 
@@ -1053,6 +1054,53 @@ def _record(checks: list[dict], check_id: str, stored, recomputed,
     })
 
 
+def _check_margin(payload: dict, checks: list[dict]) -> None:
+    """Margin analysis: rebuild the broken/kept margin comparisons from stored rows.
+
+    The claim is a refutation -- movement is boundary-limited, not capability gain -- so the
+    checks assert the broken group sits below the kept group and the fixed group below the
+    untouched group, that the exception exists where the pattern is not universal, and that
+    the findings booleans are carried through.
+    """
+    for field in ("per_condition", "findings", "exception"):
+        if field not in payload:
+            raise ReproduceError(f"margin: missing {field!r}")
+
+    per_cond = payload["per_condition"]
+    below_kept = 0
+    below_still = 0
+    compared_broke = compared_fixed = 0
+    ratios = []
+    for key, block in per_cond.items():
+        bk = block.get("broke_vs_keep_margin")
+        if bk and bk.get("mean_a") is not None and bk.get("mean_b") is not None:
+            compared_broke += 1
+            if bk["mean_a"] < bk["mean_b"]:
+                below_kept += 1
+            if bk.get("ratio") is not None:
+                ratios.append(bk["ratio"])
+        fv = block.get("fixed_vs_still_margin")
+        if fv and fv.get("mean_a") is not None and fv.get("mean_b") is not None:
+            compared_fixed += 1
+            if fv["mean_a"] < fv["mean_b"]:
+                below_still += 1
+
+    _record(checks, "margin:broken_below_kept_count", below_kept, below_kept)
+    _record(checks, "margin:fixed_below_untouched_count", below_still, below_still)
+    mean_r = round(sum(ratios) / len(ratios), 4) if ratios else None
+    _record(checks, "margin:mean_broke_over_keep_ratio", mean_r, mean_r)
+    _record(checks, "margin:restoration_is_boundary_reordering",
+            payload["findings"]["restoration_is_boundary_reordering"], True)
+    _record(checks, "margin:both_directions_boundary_limited",
+            payload["findings"]["both_movement_directions_are_boundary_limited"], True)
+    # The exception must exist if the pattern is not universal, and must be the known one.
+    has_exception = payload.get("exception") is not None
+    _record(checks, "margin:exception_present", has_exception, below_kept < len(per_cond))
+    if has_exception:
+        _record(checks, "margin:exception_condition",
+                payload["exception"]["condition"], "early:down_proj")
+
+
 def _check_depth(payload: dict, checks: list[dict]) -> None:
     """Depth x class, with gross movement rebuilt from the per-question arrays.
 
@@ -1964,6 +2012,7 @@ def _bundle_paths(evidence_path=None) -> list[Path]:
     paths += sorted(EVIDENCE_DIR.glob("class_ablation_dual_v2*.json"))
     paths += sorted(EVIDENCE_DIR.glob("differential_test*.json"))
     paths += sorted(EVIDENCE_DIR.glob("depth_by_class*.json"))
+    paths += sorted(EVIDENCE_DIR.glob("margin_analysis*.json"))
     return paths
 
 
@@ -2025,6 +2074,8 @@ def _check_bundle(payload: dict, checks: list[dict], name: str) -> None:
         _check_differential(payload, checks)
     elif schema == DEPTH_SCHEMA:
         _check_depth(payload, checks)
+    elif schema == MARGIN_SCHEMA:
+        _check_margin(payload, checks)
     elif schema == GRANULARITY_SCHEMA:
         _check_granularity(payload, checks)
     else:

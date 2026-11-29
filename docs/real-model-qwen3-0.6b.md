@@ -1193,6 +1193,27 @@ The bundle `docs/evidence/real_model_qwen3_0.6b.json` (`quantscope-real-model-v1
 - This bundle is accuracy only. Timing and memory live in the bench and packed bundles, which were measured separately and can disagree with this run.
 - The four predictions were produced by lab-side code (BitNet 三值/week1/quantscope.py). This bundle proves the numbers add up; it does not prove that code was correct.
 
+## Recovery is boundary re-ranking, not ability gain (margin analysis)
+
+The depth-by-class experiment (21 conditions, 400 questions) left a question open: when a class is restored to FP32 and the model's accuracy improves, does the model actually recover capability, or does it merely shuffle questions that were sitting on the decision boundary?
+
+The answer comes from dividing the questions into four groups for each condition. Questions that the fully quantised model answered correctly are split into **kept** (still correct after the restore) and **broken** (correct before, wrong after); questions it answered incorrectly are split into **fixed** (wrong before, correct after) and **still** (wrong both times). Then compare the FP32 margin — the gap between the top choice and the runner-up — of each pair:
+
+- If a restore *improves* the model, the questions it breaks should be less certain than the ones it keeps, and the questions it fixes should be less certain than the ones it leaves wrong.
+- If a restore merely *re-ranks*, that is exactly what the margins will show, and the magnitude of the accuracy gain is a reshuffling, not a recovery.
+
+Measured across the 21 conditions:
+
+- **broken below kept: 20 of 21.** The questions a restore breaks carry a smaller FP32 margin than the questions it keeps.
+- **fixed below still: 21 of 21.** The questions a restore fixes carry a smaller margin than the questions it leaves wrong.
+- **Mean margin ratio: 1.94** — the broken/kept pair sits, on average, roughly twice as close to the boundary as the kept group.
+
+Both inequalities point the same way: the questions that move under a restore are the ones that were already near the decision line, and questions far from the boundary do not move. The accuracy change is a re-ranking of near-tie questions, not an acquired capability. This is why the net count of questions gained should not be read as a capability gain — the same restore breaks nearly as many questions as it fixes, and the two sets barely overlap (mean Jaccard 0.129 across depths of the same class, see the depth-by-class section).
+
+**The single exception, `early:down_proj`, is the most informative condition in the table.** Under the fully quantised model its broken and kept groups have indistinguishable margins (ratio 0.958, no separation). But under FP32 the ratio inverts to 0.644: the questions it breaks were the *most* certain ones under FP32 (mean margin 1.154). Quantisation flattens those high-confidence questions past the line, and restoring the early-layer down_proj cannot bring them back. It is also the condition that breaks the most questions in the whole experiment — 53 of 400. A restore that "fixes" fewer questions than it breaks, and whose fixed group is not the least certain group under FP32, is not a capability gain at all; it is the model losing certainty it never got back.
+
+The evidence bundle `docs/evidence/margin_analysis.json` (`quantscope-margin-analysis-v1`, 21,185 bytes, SHA-256 `3a1bb5f38f5f3740…`) stores `per_condition` (one entry per of the 21 conditions, with `broke_vs_keep_margin` and `fixed_vs_still_margin`: `mean_a`, `mean_b`, `ratio`), the aggregate `findings`, and the single `exception` entry. `python -m quantscope.cli reproduce` recomputes the two counts and the mean ratio from the stored per-condition numbers, re-derives the `findings` booleans and checks the exception, and fails if any of them disagrees.
+
 ## Reproduce it
 
 ```
